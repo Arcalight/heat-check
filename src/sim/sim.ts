@@ -55,7 +55,7 @@ export function newMatch(o: MatchOptions): GameState {
     }
   const s: GameState = {
     tick: 0, seed: o.seed | 0, size: o.size, level: o.level, calm: (o.seconds ?? MATCH_SECONDS) + 1 - (o.gentle ?? 0), human: o.human, ctl: [0, o.size],
-    prev: [{ a: false, b: false }, { a: false, b: false }], phase: 'tip', phaseT: 0, next: 0, how: '', broken: -1,
+    prev: [{ a: false, b: false }, { a: false, b: false }], phase: 'tip', phaseT: 0, rest: 0, next: 0, how: '', broken: -1,
     clock: o.seconds ?? MATCH_SECONDS, shotClock: SHOT_CLOCK, poss: -1, ot: 0, score: [0, 0], players,
     ball: { mode: 'loose', holder: -1, last: -1, target: -1, x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, t: 0, dur: 0, made: false, pts: 0, gold: false, big: 0, tried: 0 },
     pickup: null, pickupT: 7, events: [],
@@ -208,6 +208,7 @@ function addScore(s: GameState, p: Player, pts: number, how: string) {
   if (p.streak >= 3 && p.fire <= 0) { p.fire = 20; emit(s, { k: 'fire', p: p.id }); }
   s.phase = 'scored';
   s.phaseT = 0;
+  s.rest = s.broken >= 0 ? 3.4 : how === 'dunk' ? 2 : 1.1; // only dunks get the full celebration
   s.next = 1 - p.team;
 }
 
@@ -775,7 +776,7 @@ export function step(s: GameState, inputs: [Input | null, Input | null]) {
   if (s.phase === 'live') pickups(s);
 
   if (s.phase === 'scored') {
-    if (s.phaseT > (s.broken >= 0 ? 3.4 : s.how === 'dunk' ? 2.3 : 1.7)) {
+    if (s.phaseT > s.rest) {
       if (s.clock <= 0 || s.broken >= 0) return finish(s);
       s.phase = 'live';
       s.poss = -1;

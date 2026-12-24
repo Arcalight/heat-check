@@ -84,6 +84,7 @@ export interface GameState {
   prev: [{ a: boolean; b: boolean }, { a: boolean; b: boolean }];
   phase: 'tip' | 'live' | 'scored' | 'over';
   phaseT: number;
+  rest: number; // how long play stops after the latest basket
   next: number; // team that gets the ball after a basket
   how: string; // what kind of basket the last one was
   broken: number; // team whose winning dunk shattered the backboard, or -1
