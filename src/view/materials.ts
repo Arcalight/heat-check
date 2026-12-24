@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { theme } from './theme';
 
+/** The floor's mirror only sees layer 0, so what sits on this layer costs nothing to reflect. */
+export const NO_MIRROR = 1;
+
 const cache = new Map<string, THREE.Material>();
 let team = -1;
 /** Which team's light falls on what is built next. -1 is scenery. */
@@ -59,6 +62,7 @@ export function inked(geo: THREE.BufferGeometry, color: number, outline = true):
   if (outline) {
     const h = new THREE.Mesh(geo, hull());
     h.userData.hull = true;
+    h.layers.set(NO_MIRROR);
     m.add(h);
   }
   return m;

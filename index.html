@@ -50,19 +50,26 @@
       <div><strong id="code"></strong><button id="share" class="big hot">Send link</button></div>
     </div>
     <form id="codeform" hidden><input id="codein" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Game code" placeholder="CODE"><button class="big hot">Join</button></form>
+    <div id="spin" role="progressbar" aria-label="Connecting" hidden></div>
+    <div id="next2" hidden><button id="lobbyfriend" class="big hot">Play a friend</button><button id="lobbysolo" class="big">Play solo</button></div>
     <button id="lobbyback" class="link">Back</button>
   </section>
 
   <section id="game" class="screen">
     <header id="hud">
-      <div class="side t0"><span id="n0"></span><b id="s0">0</b></div>
+      <div class="side t0"><svg viewBox="0 0 24 24"><path></path></svg><span id="n0"></span><b id="s0">0</b></div>
       <div class="mid"><b id="clock">2:00</b><i id="shotclock"></i></div>
-      <div class="side t1"><b id="s1">0</b><span id="n1"></span></div>
+      <div class="side t1"><b id="s1">0</b><span id="n1"></span><svg viewBox="0 0 24 24"><path></path></svg></div>
     </header>
     <button id="pause" aria-label="Pause">II</button>
-    <div id="power" hidden><svg viewBox="0 0 24 24"><path></path></svg><span></span><i></i></div>
+    <div id="powers">
+      <div id="power" class="chip" hidden><svg viewBox="0 0 24 24"><path></path></svg><span></span><i></i></div>
+      <div id="bigball" class="chip" hidden><svg viewBox="0 0 24 24"><path></path></svg><span></span><i></i></div>
+    </div>
     <div id="call" aria-live="polite"></div>
-    <div id="me"><i id="turbo"></i><i id="meter"><u></u></i></div>
+    <div id="me"><b id="verdict"></b><i id="meter"><u></u></i><i id="turbo"></i></div>
+    <div id="tohoop" class="edge" hidden><svg viewBox="0 0 24 24"><path d="M8 3l9 9-9 9-3-3 6-6-6-6z"></path></svg></div>
+    <div id="topower" class="edge" hidden><svg viewBox="0 0 24 24"><path></path></svg></div>
     <div id="zone"></div>
     <div id="pad"></div>
     <div id="stick"><div id="knob"></div><span>Move</span></div>
@@ -77,7 +84,7 @@
     <ul class="how">
       <li><b>Move</b> with your left thumb. Push further for turbo.</li>
       <li><b>Shoot</b> with the big button. Let go at the top of the jump.</li>
-      <li><b>Dunk</b> by shooting on the run with turbo.</li>
+      <li><b>Dunk</b> by shooting while you run at the hoop with turbo.</li>
       <li><b>Dribble</b> by swiping your right thumb. At the hoop spins, across crosses over, away steps back. Tap Dribble while standing still to hesitate.</li>
       <li><b>Steal</b> on defense. With turbo it is a shove. Miss, and a move can break your ankles.</li>
       <li>Hit <b>3 in a row</b> and you catch fire until you miss.</li>

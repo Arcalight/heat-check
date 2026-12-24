@@ -43,6 +43,7 @@ export interface Player {
   power: PowerId | null;
   powerT: number;
   pa: boolean; pb: boolean; // last tick's buttons, for AI players
+  bufA: number; bufB: number; // seconds left to act on a press that came slightly too early
   ai: { side: number; sideT: number; rel: number };
   pts: number; dunks: number; blocks: number; steals: number;
 }
@@ -66,7 +67,7 @@ export interface Ball {
 export interface Pickup { kind: PowerId; x: number; z: number; t: number }
 
 export type EventKind =
-  | 'bounce' | 'rim' | 'pass' | 'jump' | 'shoot' | 'perfect' | 'takeoff' | 'score' | 'block' | 'steal'
+  | 'bounce' | 'rim' | 'pass' | 'jump' | 'shoot' | 'release' | 'perfect' | 'takeoff' | 'score' | 'block' | 'steal'
   | 'shove' | 'move' | 'ankles' | 'spawn' | 'power' | 'freeze' | 'fire' | 'warm' | 'cold' | 'whistle' | 'buzzer'
   | 'overtime' | 'go' | 'shotclock';
 
@@ -77,6 +78,7 @@ export interface GameState {
   seed: number;
   size: 1 | 3;
   level: number;
+  calm: number; // the computer leaves the ball alone until the clock drops below this
   human: [boolean, boolean];
   ctl: [number, number];
   prev: [{ a: boolean; b: boolean }, { a: boolean; b: boolean }];

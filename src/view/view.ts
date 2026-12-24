@@ -5,7 +5,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { canvasTexture, glow, inked } from './materials';
+import { NO_MIRROR, canvasTexture, glow, inked } from './materials';
 import { Fx } from './fx';
 import { Hero } from './hero';
 import { TEAM_COLORS, theme } from './theme';
@@ -13,6 +13,7 @@ import { World } from './world';
 import { Quality } from './quality';
 
 const FLAMES = [0xffe14d, 0xffa02b, 0xff5a1f, 0xff3a3a];
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export class View {
@@ -40,6 +41,7 @@ export class View {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
+    this.camera.layers.enable(NO_MIRROR);
     this.world = new World(this.scene);
     this.fx = new Fx(this.scene);
 
@@ -210,7 +212,7 @@ export class View {
   private follow(s: GameState, dt: number, bp: THREE.Vector3) {
     const aspect = this.w / this.h, c = this.cam;
     const dunker = s.players.find((p) => p.act === 'dunk' || p.act === 'hang');
-    const hero = dunker && dunker.actDur > 0.8;
+    const hero = dunker && dunker.actDur > 0.8 && !still.matches;
     let tx = bp.x;
     const xs = s.players.map((p) => p.x);
     tx = tx * 0.65 + ((Math.min(...xs) + Math.max(...xs)) / 2) * 0.35;
@@ -220,17 +222,19 @@ export class View {
     const span = wide ? 17.5 : 10;
     const fov = wide ? 34 : 50;
     const distance = Math.min(24, span / 2 / (Math.tan((fov * Math.PI) / 360) * aspect));
-    const limit = Math.max(0, HOOP_X + 2.4 - span / 2);
+    // Sideways, the camera slides past the hoop far enough to keep the baseline clear of the buttons.
+    const limit = Math.max(0, HOOP_X + 2.4 - span / 2 + (wide ? 2.2 : 0));
     tx = Math.max(-limit, Math.min(limit, tx));
-    let gz = distance * 0.93, gy = 1.6 + distance * (wide ? 0.32 : 0.42), ly = wide ? 1.1 : 1.0;
+    // Upright, a steeper view turns the spare height into court.
+    let gz = wide ? distance * 0.93 : distance * 0.8 + 1.2, gy = 1.6 + distance * (wide ? 0.42 : 0.6), ly = wide ? 0.15 : 0.6;
     if (hero) { tx = mix(dunker.x, hoopX(dunker.team), 0.4); gz *= 0.74; gy *= 0.62; ly = Math.max(2.4, dunker.y + 1); }
     const k = 1 - Math.exp(-(hero ? 5 : 3.4) * dt);
     c.x += (tx - c.x) * k; c.y += (gy - c.y) * k; c.z += (gz - c.z) * k; c.ly += (ly - c.ly) * k; c.lx += (tx - c.lx) * k;
     this.shake *= Math.exp(-5 * dt);
-    const j = this.shake * 0.35;
+    const j = still.matches ? 0 : this.shake * 0.35;
     this.camera.fov = fov;
     this.camera.position.set(c.x + (Math.random() - 0.5) * j, c.y + (Math.random() - 0.5) * j, c.z);
-    this.camera.lookAt(c.lx, c.ly, wide ? -0.6 : 0);
+    this.camera.lookAt(c.lx, c.ly, wide ? -0.6 : 1.2);
     this.camera.updateProjectionMatrix();
   }
 

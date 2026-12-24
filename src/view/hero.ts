@@ -178,9 +178,10 @@ export class Hero {
 
     this.ice = new THREE.Mesh(
       new THREE.IcosahedronGeometry(1.05, 1).scale(0.75, 1.1, 0.75),
-      new THREE.MeshPhongMaterial({ color: 0x9bebff, transparent: true, opacity: 0.5, flatShading: true, shininess: 120, depthWrite: false }),
+      new THREE.MeshPhongMaterial({ color: 0x9bebff, emissive: 0x4fb4dd, transparent: true, opacity: 0.5, flatShading: true, shininess: 120, depthWrite: false }),
     );
     this.ice.position.y = 1;
+    this.ice.renderOrder = 40; // over the body it encloses
     this.aura = new THREE.Mesh(
       new THREE.RingGeometry(0.55, 0.78, 36).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false }),
