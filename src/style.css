@@ -83,11 +83,11 @@ table { border-spacing: 14px 3px; font-size: 15px; } th { font-weight: 600; } td
 #knob { position: absolute; left: -29px; top: -29px; width: 58px; height: 58px; border-radius: 50%; background: #fff; } .turbo #knob { background: var(--amber); }
 .act { pointer-events: auto; position: absolute; border-radius: 50%; font: var(--display); font-size: 23px; color: #fff; background: rgba(5, 8, 23, .55); border: 3px solid #fff; touch-action: none; }
 #btna { width: 116px; height: 116px; right: calc(22px + var(--r)); bottom: calc(24px + var(--b)); font-size: 30px; }
-#btnb { width: 88px; height: 88px; right: calc(148px + var(--r)); bottom: calc(14px + var(--b)); border-color: var(--soft); }
-#btnb i { position: absolute; border: 7px solid transparent; visibility: hidden; } #btnb.dribble i { visibility: visible; }
-#btnb .up { left: calc(50% - 7px); top: 1px; border-bottom-color: currentColor; } #btnb .down { left: calc(50% - 7px); bottom: 1px; border-top-color: currentColor; }
-#btnb .left { top: calc(50% - 7px); left: -2px; border-right-color: currentColor; } #btnb .right { top: calc(50% - 7px); right: -2px; border-left-color: currentColor; }
-#btnb.dribble { border-color: var(--cyan); font-size: 20px; }
+#btnb { padding: 0; width: 88px; height: 88px; right: calc(148px + var(--r)); bottom: calc(14px + var(--b)); border-color: var(--soft); }
+#btnb i { position: absolute; border: 5px solid transparent; visibility: hidden; } #btnb.dribble i { visibility: visible; }
+#btnb .up { left: calc(50% - 5px); top: 3px; border-bottom-color: currentColor; } #btnb .down { left: calc(50% - 5px); bottom: 3px; border-top-color: currentColor; }
+#btnb .left { top: calc(50% - 5px); left: 0; border-right-color: currentColor; } #btnb .right { top: calc(50% - 5px); right: 0; border-left-color: currentColor; }
+#btnb.dribble { border-color: var(--cyan); font-size: 19px; } #blabel { display: block; max-width: 56px; margin: auto; }
 #btnb[data-dir=up] .up { border-bottom-color: var(--amber); } #btnb[data-dir=down] .down { border-top-color: var(--amber); } #btnb[data-dir=left] .left { border-right-color: var(--amber); } #btnb[data-dir=right] .right { border-left-color: var(--amber); }
 .act.down { transform: scale(.93); background: #fff; color: var(--night); }
 #btna.dunk:not(.down) { background: var(--amber); border-color: var(--amber); color: var(--night); }
