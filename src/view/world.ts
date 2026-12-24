@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { COURT, HOOP_X, RIM_Y, THREE as ARC } from '../sim/data';
-import { canvasTexture, glow, inked } from './materials';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { NO_MIRROR, canvasTexture, glow, inked } from './materials';
 import { TEAM_COLORS, theme } from './theme';
 
 const W = 25, D = 14.6;
@@ -206,13 +207,19 @@ export class World {
 
   /** The ring of light, the sign and a dim skyline. */
   private backdrop(scene: THREE.Scene) {
-    const rnd = Math.random;
+    const rnd = Math.random, towers: THREE.BufferGeometry[] = [], tint = new THREE.Color();
     for (let i = 0; i < 22; i++) {
       const w = 5 + rnd() * 3, h = 11 + rnd() * 9;
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.8).translate(0, h / 2, 0), glow(i % 2 ? 0x100c20 : 0x0b0816));
-      tower.position.set(-60 + (i / 21) * 120, -9, -44 - (i % 2) * 8);
-      scene.add(tower);
+      const geo = new THREE.BoxGeometry(w, h, w * 0.8).translate(-60 + (i / 21) * 120, h / 2 - 9, -44 - (i % 2) * 8);
+      tint.setHex(i % 2 ? 0x100c20 : 0x0b0816);
+      const n = geo.attributes.position.count;
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [tint.r, tint.g, tint.b]).flat(), 3));
+      towers.push(geo);
     }
+    // One mesh for the whole skyline, so it is drawn in one go.
+    const skyline = new THREE.Mesh(mergeGeometries(towers), glow(0xffffff, 1, { vertexColors: true }));
+    skyline.layers.set(NO_MIRROR);
+    scene.add(skyline);
     const [a, d] = theme.team.map((c) => new THREE.Color(c)), [b, c] = theme.ring.map((v) => new THREE.Color(v)), q = new THREE.Color();
     const ring = (r: number, tube: number, gain: number) => {
       const geo = new THREE.TorusGeometry(r, tube, 10, 120), n = geo.attributes.position, col: number[] = [];

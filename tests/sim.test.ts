@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newMatch, step, shotChance, BEST_RELEASE } from '../src/sim/sim';
+import { newMatch, step, shotChance, canDunk, BEST_RELEASE } from '../src/sim/sim';
 import { COURT } from '../src/sim/data';
 import { noInput, type GameState, type Input } from '../src/sim/types';
 
@@ -95,5 +95,47 @@ describe('controls', () => {
     const s = withBall(1);
     step(s, [inp({ b: true, mx: 1 }), null]);
     expect(s.players[0].act).toBe('spin');
+  });
+
+  it('the dunk label rule matches what the button does', () => {
+    for (const t of [false, true]) for (const x of [2, 4, 6, 7.5]) for (const mx of [0, 1]) {
+      const s = withBall(1), p = s.players[0];
+      p.x = x;
+      for (let i = 0; i < 12; i++) step(s, [inp({ mx, t }), null]);
+      const said = canDunk(p, t);
+      step(s, [inp({ mx, t, a: true }), null]);
+      expect(p.act).toBe(said ? 'dunk' : 'shoot');
+    }
+  });
+
+  it('a press just before landing still counts, but not once the ball changes hands', () => {
+    const land = (before: number, grab: boolean) => {
+      const s = make(1, 9, 0, [true, false]), p = s.players[0];
+      s.phase = 'live';
+      Object.assign(s.ball, { mode: 'loose', holder: -1, x: 10, z: 6 });
+      Object.assign(p, { x: -8, z: 0, act: 'jump', y: 0.3, vy: -1, used: true });
+      s.players[1].x = -2;
+      let n = 0;
+      const probe = structuredClone(s);
+      while (probe.players[0].y > 0) { step(probe, [noInput(), null]); n++; }
+      for (let i = 0; i < n - before; i++) step(s, [noInput(), null]);
+      step(s, [inp({ a: true }), null]);
+      if (grab) Object.assign(s.ball, { x: p.x, z: p.z, y: 1, vx: 0, vy: 0, vz: 0 });
+      let jumps = 0;
+      for (let i = 0; i < before + 3; i++) { step(s, [inp({ a: true }), null]); jumps += s.events.filter((e) => e.k === 'jump' && e.p === 0).length; }
+      return jumps;
+    };
+    expect(land(5, false)).toBe(1);
+    expect(land(5, true)).toBe(0);
+  });
+
+  it('the computer keeps its hands to itself early in a first game', () => {
+    const grabs = (gentle: number) => {
+      const s = newMatch({ size: 1, level: 2, human: [true, false], chars: [6, 6], seed: 4, gentle });
+      let n = 0;
+      while (s.clock > 101) { step(s, [noInput(), null]); n += +(['steal', 'shove'].includes(s.players[1].act) && s.players[1].actT === 0); if (s.phase === 'live' && s.ball.mode === 'loose') Object.assign(s.ball, { x: s.players[0].x, z: s.players[0].z, y: 1 }); }
+      return n;
+    };
+    expect(grabs(20)).toBe(0);
   });
 });

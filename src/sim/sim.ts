@@ -12,6 +12,7 @@ const GRAVITY = 14;
 const BALL_R = 0.17;
 const BALL_G = 13;
 const REACH = 2.35;
+const EARLY = 0.13; // how long a press waits for the player to be free to act
 
 export function rand(s: GameState): number {
   s.seed = (s.seed + 0x6d2b79f5) | 0;
@@ -32,6 +33,8 @@ export interface MatchOptions {
   chars: number[];
   seed: number;
   seconds?: number;
+  /** Seconds at the start in which the computer does not steal or shove, for a first game. */
+  gentle?: number;
 }
 
 export function newMatch(o: MatchOptions): GameState {
@@ -42,12 +45,12 @@ export function newMatch(o: MatchOptions): GameState {
       players.push({
         id, team, slot, char: o.chars[id], x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, face: 0,
         act: 'run', actT: 0, actDur: 0, ax: 0, az: 0, style: 0, used: false, turbo: 1, cool: 0, safe: 0, noCatch: 0,
-        streak: 0, fire: 0, power: null, powerT: 0, pa: false, pb: false, ai: { side: 1, sideT: 0, rel: 0 },
+        streak: 0, fire: 0, power: null, powerT: 0, pa: false, pb: false, bufA: 0, bufB: 0, ai: { side: 1, sideT: 0, rel: 0 },
         pts: 0, dunks: 0, blocks: 0, steals: 0,
       });
     }
   const s: GameState = {
-    tick: 0, seed: o.seed | 0, size: o.size, level: o.level, human: o.human, ctl: [0, o.size],
+    tick: 0, seed: o.seed | 0, size: o.size, level: o.level, calm: (o.seconds ?? MATCH_SECONDS) + 1 - (o.gentle ?? 0), human: o.human, ctl: [0, o.size],
     prev: [{ a: false, b: false }, { a: false, b: false }], phase: 'tip', phaseT: 0, next: 0,
     clock: o.seconds ?? MATCH_SECONDS, shotClock: SHOT_CLOCK, poss: -1, ot: 0, score: [0, 0], players,
     ball: { mode: 'loose', holder: -1, last: -1, target: -1, x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, t: 0, dur: 0, made: false, pts: 0, gold: false, big: 0, tried: 0 },
@@ -123,6 +126,13 @@ export function dunkRange(p: Player, turbo: boolean): number {
   return turbo && p.turbo > 0.05 ? 3 + c.dunk * 0.5 : 1.5 + c.dunk * 0.12;
 }
 
+/** Whether pressing shoot right now is a dunk and not a jump shot. */
+export function canDunk(p: Player, turbo: boolean): boolean {
+  const hx = hoopX(p.team), d = Math.hypot(hx - p.x, p.z);
+  const toward = (p.vx * (hx - p.x) - p.vz * p.z) / (d || 1);
+  return d < 1.6 || (d < dunkRange(p, turbo) && toward > 1.5);
+}
+
 function nearestTo(s: GameState, team: number, at: { x: number; z: number }): number {
   let best = team * s.size, bd = 1e9;
   for (const p of s.players) {
@@ -135,6 +145,8 @@ function nearestTo(s: GameState, team: number, at: { x: number; z: number }): nu
 
 function giveBall(s: GameState, p: Player) {
   const b = s.ball;
+  // A jump or steal meant for the loose ball must not turn into a shot or spin.
+  for (const q of s.players) q.bufA = q.bufB = 0;
   b.mode = 'held';
   b.holder = b.last = p.id;
   b.t = 0;
@@ -221,6 +233,7 @@ function releaseShot(s: GameState, p: Player, timing: number) {
   const b = s.ball;
   const hx = hoopX(p.team), d = Math.hypot(hx - p.x, p.z);
   const made = rand(s) < shotChance(s, p, timing);
+  emit(s, { k: 'release', p: p.id, n: timing - BEST_RELEASE });
   if (Math.abs(timing - BEST_RELEASE) <= PERFECT) emit(s, { k: 'perfect', p: p.id });
   b.x = p.x; b.z = p.z; b.y = p.y + REACH;
   b.mode = 'shot';
@@ -255,8 +268,7 @@ function press(s: GameState, p: Player, i: Input, aDown: boolean, bDown: boolean
   if (aDown) {
     if (has) {
       const hx = hoopX(p.team), d = Math.hypot(hx - p.x, p.z);
-      const toward = (p.vx * (hx - p.x) - p.vz * p.z) / (d || 1);
-      if (d < 1.6 || (d < dunkRange(p, i.t) && toward > 1.5)) startDunk(s, p, d);
+      if (canDunk(p, i.t)) startDunk(s, p, d);
       else {
         setAct(p, 'shoot');
         p.vy = 5.1;
@@ -661,6 +673,10 @@ export function step(s: GameState, inputs: [Input | null, Input | null]) {
       aDown = i.a && !pr.a;
       bDown = i.b && !pr.b;
       s.prev[p.team] = { a: i.a, b: i.b };
+      p.bufA = aDown ? EARLY : Math.max(0, p.bufA - DT);
+      p.bufB = bDown ? EARLY : Math.max(0, p.bufB - DT);
+      aDown = p.bufA > 0;
+      bDown = p.bufB > 0;
     } else {
       i = think(s, p);
       aDown = i.a && !p.pa;
@@ -668,7 +684,7 @@ export function step(s: GameState, inputs: [Input | null, Input | null]) {
     }
     p.pa = i.a;
     p.pb = i.b;
-    if (p.act === 'run' && p.y <= 0 && (aDown || bDown)) press(s, p, i, aDown, bDown);
+    if (p.act === 'run' && p.y <= 0 && (aDown || bDown)) { p.bufA = p.bufB = 0; press(s, p, i, aDown, bDown); }
     movePlayer(s, p, i);
   }
   separate(s);

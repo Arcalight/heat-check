@@ -106,7 +106,7 @@ export function think(s: GameState, p: Player): Input {
   const d = steer(p, tx, tz, i, 0.2);
   i.t = d > 2.2 && p.turbo > 0.3;
   const md = dist(man, p);
-  if (onBall) {
+  if (onBall && s.clock < s.calm) {
     if ((man.act === 'shoot' || man.act === 'dunk') && md < 2.1 && man.actT > 0.08) i.a = chance(s, L.jump);
     else if (md < 1.35 && p.cool <= 0 && man.act === 'run') {
       if (chance(s, L.shove) && p.turbo > 0.4) { i.b = true; i.t = true; }

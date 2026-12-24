@@ -15,6 +15,7 @@ export class Fx {
   private grav = new Float32Array(MAX);
   private drag = new Float32Array(MAX);
   private next = 0;
+  private live = true;
   private geo = new THREE.BufferGeometry();
   private rings: { m: THREE.Mesh; t: number; r: number }[] = [];
   readonly mat: THREE.ShaderMaterial;
@@ -49,6 +50,7 @@ export class Fx {
 
   one(x: number, y: number, z: number, vx: number, vy: number, vz: number, color: number, s: Spec = {}) {
     const i = this.next;
+    this.live = true;
     this.next = (i + 1) % MAX;
     this.pos.set([x, y, z], i * 3);
     this.vel.set([vx, vy, vz], i * 3);
@@ -76,8 +78,20 @@ export class Fx {
   }
 
   update(dt: number) {
+    if (this.live) this.particles(dt);
+    for (const e of this.rings) {
+      if (e.t >= 1) { e.m.visible = false; continue; }
+      e.t = Math.min(1, e.t + dt * 2.2);
+      e.m.scale.setScalar(0.2 + e.r * (1 - (1 - e.t) ** 3));
+      (e.m.material as THREE.MeshBasicMaterial).opacity = 1 - e.t;
+    }
+  }
+
+  private particles(dt: number) {
+    this.live = false;
     for (let i = 0; i < MAX; i++) {
       if (this.life[i] <= 0) { this.col[i * 4 + 3] = 0; continue; }
+      this.live = true;
       this.life[i] -= dt;
       const k = Math.max(0, this.life[i] / this.span[i]), d = Math.exp(-this.drag[i] * dt), j = i * 3;
       this.vel[j + 1] -= this.grav[i] * dt;
@@ -87,11 +101,5 @@ export class Fx {
       this.col[i * 4 + 3] = Math.min(1, k * 2.5);
     }
     for (const n of ['position', 'tint', 'size']) this.geo.attributes[n].needsUpdate = true;
-    for (const e of this.rings) {
-      if (e.t >= 1) { e.m.visible = false; continue; }
-      e.t = Math.min(1, e.t + dt * 2.2);
-      e.m.scale.setScalar(0.2 + e.r * (1 - (1 - e.t) ** 3));
-      (e.m.material as THREE.MeshBasicMaterial).opacity = 1 - e.t;
-    }
   }
 }
