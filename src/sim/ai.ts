@@ -65,7 +65,14 @@ export function think(s: GameState, p: Player): Input {
       const mf = m && nearestFoe(s, m);
       if (m && (!mf || dist(mf, m) > fd)) { i.b = true; i.t = false; return i; }
     }
-    if (fd < 1.7 && p.turbo > 0.4 && chance(s, 0.9)) { i.b = true; i.t = true; }
+    if (fd < 1.9 && p.turbo > 0.35 && p.cool <= 0 && chance(s, L.dribble)) {
+      // Push the stick for the move that suits the spot. Turbo keeps it from being a pass.
+      const r = rand(s), ux = (hx - p.x) / d, uz = -p.z / d;
+      const side = Math.abs(p.z) > COURT.hz - 1.8 ? -Math.sign(p.z) * dir : p.ai.side;
+      const [f, l] = d > 3.5 && d < 8 && r < 0.3 ? [-1, 0] : r < 0.65 ? [0.1, side] : r < 0.8 ? [0, 0] : [1, 0];
+      i.mx = ux * f - uz * l; i.mz = uz * f + ux * l;
+      i.b = i.t = true;
+    }
     return i;
   }
 
@@ -106,7 +113,7 @@ export function think(s: GameState, p: Player): Input {
   const d = steer(p, tx, tz, i, 0.2);
   i.t = d > 2.2 && p.turbo > 0.3;
   const md = dist(man, p);
-  if (onBall) {
+  if (onBall && s.clock < s.calm) {
     if ((man.act === 'shoot' || man.act === 'dunk') && md < 2.1 && man.actT > 0.08) i.a = chance(s, L.jump);
     else if (md < 1.35 && p.cool <= 0 && man.act === 'run') {
       if (chance(s, L.shove) && p.turbo > 0.4) { i.b = true; i.t = true; }

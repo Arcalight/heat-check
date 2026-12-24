@@ -2,17 +2,21 @@ import type { Input } from './sim/types';
 import { noInput } from './sim/types';
 
 const REACH = 52; // pixels of drag for full speed
+const SWIPE = 20;
 const TURBO = 70; // drag past this for turbo
 
 /** Left thumb: a stick that jumps to wherever you touch. Right thumb: two buttons. Plus a keyboard. */
 export class Controls {
   private stick = { on: false, ox: 0, oy: 0, x: 0, y: 0 };
   private btn = { a: false, b: false };
+  /** With the ball, the right thumb swipes for dribble moves instead of pressing the second button. */
+  dribbling = false;
+  private flick = { x: 0, y: 0, px: 0, py: 0, swiped: false, dx: 0, dz: 0, tap: false, until: 0 };
   private keys = new Set<string>();
   private base = document.getElementById('stick')!;
   private knob = document.getElementById('knob')!;
 
-  constructor(zone: HTMLElement, a: HTMLElement, b: HTMLElement) {
+  constructor(zone: HTMLElement, a: HTMLElement, private second: HTMLElement, pad: HTMLElement) {
     // Fingers are followed with touch events, which list the ones that began on the stick's side.
     // Pointer ids are not relied on: the old code broke if a browser gave a negative one.
     const touch = (e: TouchEvent) => {
@@ -33,7 +37,38 @@ export class Controls {
       for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, () => set(false));
     };
     hold(a, 'a');
-    hold(b, 'b');
+
+    // The second button, and the open space around it, which only takes swipes.
+    let mode: 'off' | 'press' | 'swipe' = 'off';
+    const down = (x: number, y: number, onButton: boolean) => {
+      mode = this.dribbling ? 'swipe' : onButton ? 'press' : 'off';
+      if (mode === 'press') this.btn.b = true;
+      Object.assign(this.flick, { x, y, px: 0, py: 0, swiped: false });
+      second.classList.toggle('down', onButton);
+    };
+    const up = (onButton: boolean) => {
+      if (mode === 'swipe' && onButton && !this.flick.swiped) this.fire(0, 0, true);
+      mode = 'off';
+      this.btn.b = false;
+      second.classList.remove('down');
+    };
+    for (const el of [second, pad]) {
+      const on = el === second;
+      const touch = (e: TouchEvent) => {
+        e.preventDefault();
+        const t = e.targetTouches[0];
+        if (!t) up(on && e.type === 'touchend');
+        else if (e.type === 'touchstart' && e.targetTouches.length === 1) down(t.clientX, t.clientY, on);
+        else if (e.type === 'touchmove' && mode === 'swipe') this.swipe(t.clientX, t.clientY);
+      };
+      for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) el.addEventListener(n, touch, { passive: false });
+      el.addEventListener('mousedown', (e) => {
+        down(e.clientX, e.clientY, on);
+        const move = (m: MouseEvent) => { if (mode === 'swipe') this.swipe(m.clientX, m.clientY); };
+        addEventListener('mousemove', move);
+        addEventListener('mouseup', () => { removeEventListener('mousemove', move); up(on); }, { once: true });
+      });
+    }
 
     addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement).tagName === 'INPUT') return;
@@ -47,6 +82,7 @@ export class Controls {
   reset() {
     this.keys.clear();
     this.btn.a = this.btn.b = false;
+    this.flick.until = 0;
     this.lift();
   }
 
@@ -64,7 +100,30 @@ export class Controls {
     i.t ||= k('ShiftLeft', 'ShiftRight');
     i.a = this.btn.a || k('Space', 'KeyK');
     i.b = this.btn.b || k('KeyJ', 'KeyE');
+    const f = this.flick;
+    if (performance.now() < f.until) {
+      i.b = true;
+      if (!f.tap) { i.dx = f.dx; i.dz = f.dz; }
+    }
     return i;
+  }
+
+  /** Fires once per direction, so one thumb can chain moves without lifting. */
+  private swipe(x: number, y: number) {
+    const f = this.flick, dx = x - f.x, dy = y - f.y, d = Math.hypot(dx, dy);
+    if (d < SWIPE) return;
+    f.x = x; f.y = y;
+    const ux = dx / d, uy = dy / d;
+    if (f.swiped && ux * f.px + uy * f.py > 0.5) return; // still the same swipe
+    f.px = ux; f.py = uy; f.swiped = true;
+    this.fire(ux, uy, false);
+  }
+
+  private fire(dx: number, dz: number, tap: boolean) {
+    // Held for a moment so that a slow connection or the end of the last move can't miss it.
+    Object.assign(this.flick, { dx, dz, tap, until: performance.now() + (tap ? 90 : 170) });
+    this.second.dataset.dir = tap ? '' : Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'right' : 'left') : dz > 0 ? 'down' : 'up';
+    setTimeout(() => { if (performance.now() >= this.flick.until) this.second.dataset.dir = ''; }, 260);
   }
 
   private press(x: number, y: number) {

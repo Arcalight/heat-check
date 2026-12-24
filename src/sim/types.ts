@@ -6,13 +6,17 @@ export interface Input {
   mz: number; // -1..1, + is toward the camera
   t: boolean; // turbo
   a: boolean; // shoot / jump
-  b: boolean; // pass / steal
+  b: boolean; // dribble move / pass / steal
+  /** Direction of a right-thumb swipe, sent with `b` for a moment. Picks a dribble move. */
+  dx?: number;
+  dz?: number;
   /** How far into the jump the shot was let go, as seen on a remote phone. Hides network delay. */
   rel?: number;
 }
 export const noInput = (): Input => ({ mx: 0, mz: 0, t: false, a: false, b: false });
 
-export type Act = 'run' | 'shoot' | 'jump' | 'dunk' | 'hang' | 'spin' | 'steal' | 'shove' | 'down' | 'frozen';
+export type Move = 'spin' | 'cross' | 'stepback' | 'hesi';
+export type Act = 'run' | 'shoot' | 'jump' | 'dunk' | 'hang' | Move | 'steal' | 'shove' | 'stumble' | 'down' | 'frozen';
 
 export interface Player {
   id: number;
@@ -27,7 +31,9 @@ export interface Player {
   actDur: number;
   ax: number; az: number; // where the current dunk started
   style: number; // dunk style
-  used: boolean; // this jump, steal or shove has already had its chance
+  used: boolean; // this jump, steal or shove has already had its chance, or a shot is waiting for this dribble move
+  hand: 1 | -1; // dribbling hand, 1 is right
+  edge: number; // seconds left of being quicker and shooting cleaner after a dribble move
   turbo: number;
   cool: number; // until next steal or shove
   safe: number; // cannot be stolen from or shoved
@@ -37,6 +43,7 @@ export interface Player {
   power: PowerId | null;
   powerT: number;
   pa: boolean; pb: boolean; // last tick's buttons, for AI players
+  bufA: number; bufB: number; // seconds left to act on a press that came slightly too early
   ai: { side: number; sideT: number; rel: number };
   pts: number; dunks: number; blocks: number; steals: number;
 }
@@ -60,8 +67,8 @@ export interface Ball {
 export interface Pickup { kind: PowerId; x: number; z: number; t: number }
 
 export type EventKind =
-  | 'bounce' | 'rim' | 'pass' | 'jump' | 'shoot' | 'perfect' | 'takeoff' | 'score' | 'block' | 'steal'
-  | 'shove' | 'spin' | 'spawn' | 'power' | 'freeze' | 'fire' | 'warm' | 'cold' | 'whistle' | 'buzzer'
+  | 'bounce' | 'rim' | 'pass' | 'jump' | 'shoot' | 'release' | 'perfect' | 'takeoff' | 'score' | 'block' | 'steal'
+  | 'shove' | 'move' | 'ankles' | 'spawn' | 'power' | 'freeze' | 'fire' | 'warm' | 'cold' | 'whistle' | 'buzzer'
   | 'overtime' | 'go' | 'shotclock';
 
 export interface GameEvent { k: EventKind; p?: number; n?: number; x?: number; z?: number; s?: string }
@@ -71,6 +78,7 @@ export interface GameState {
   seed: number;
   size: 1 | 3;
   level: number;
+  calm: number; // the computer leaves the ball alone until the clock drops below this
   human: [boolean, boolean];
   ctl: [number, number];
   prev: [{ a: boolean; b: boolean }, { a: boolean; b: boolean }];

@@ -8,8 +8,8 @@ import type { GameEvent, GameState, Input } from '../sim/types';
 const PREFIX = 'heat-check-v1-';
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O
 
-export type ToHost = { t: 'hi'; char: number; who: Profile } | { t: 'in'; i: Input } | { t: 'again' };
-export type ToGuest = { t: 'start'; who: Profile } | { t: 's'; at: number; s: GameState; ev: GameEvent[] } | { t: 'full' } | { t: 'bye' };
+export type ToHost = { t: 'hi'; char: number; who: Profile } | { t: 'in'; i: Input } | { t: 'again' } | { t: 'menu'; on: boolean };
+export type ToGuest = { t: 'start'; who: Profile } | { t: 's'; at: number; s: GameState; ev: GameEvent[] } | { t: 'full' } | { t: 'bye' } | { t: 'again' } | { t: 'menu'; on: boolean };
 
 export interface RoomHandlers<T> {
   open?: () => void;
@@ -138,14 +138,17 @@ export class Guest {
 const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
 
 /** Never let a malformed message from the other phone into the simulation. */
+const opt = (v: unknown, lo: number, hi: number) => (typeof v === 'number' ? num(v, lo, hi) : undefined);
+
 export function cleanToHost(d: unknown): ToHost | null {
   if (!d || typeof d !== 'object') return null;
   const m = d as Record<string, unknown>;
   if (m.t === 'hi') return { t: 'hi', char: Math.floor(num(m.char, 0, CHARACTERS.length - 1)), who: cleanProfile(m.who) };
   if (m.t === 'again') return { t: 'again' };
+  if (m.t === 'menu') return { t: 'menu', on: !!m.on };
   if (m.t === 'in' && m.i && typeof m.i === 'object') {
     const i = m.i as Record<string, unknown>;
-    return { t: 'in', i: { mx: num(i.mx, -1, 1), mz: num(i.mz, -1, 1), t: !!i.t, a: !!i.a, b: !!i.b, rel: typeof i.rel === 'number' ? num(i.rel, 0, 1) : undefined } };
+    return { t: 'in', i: { mx: num(i.mx, -1, 1), mz: num(i.mz, -1, 1), t: !!i.t, a: !!i.a, b: !!i.b, dx: opt(i.dx, -1, 1), dz: opt(i.dz, -1, 1), rel: opt(i.rel, 0, 1) } };
   }
   return null;
 }

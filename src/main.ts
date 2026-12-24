@@ -4,9 +4,9 @@ import '@fontsource/rubik/latin-500.css';
 import '@fontsource/rubik/latin-600.css';
 import './style.css';
 import qrcode from 'qrcode-generator';
-import { CHARACTERS, DT, LEVELS, POWERS, hoopX, type PowerId } from './sim/data';
-import { dunkRange, newMatch, step, timeScale } from './sim/sim';
-import { noInput, type GameEvent, type GameState, type Input } from './sim/types';
+import { BIG_BALL_SECONDS, CHARACTERS, DT, LEVELS, MOVES, POWERS, hoopX, type PowerId } from './sim/data';
+import { BEST_RELEASE, canDunk, dunkRange, newMatch, step, timeScale } from './sim/sim';
+import { noInput, type GameEvent, type GameState, type Input, type Move, type Player } from './sim/types';
 import { View } from './view/view';
 import { TEAM_COLORS } from './view/theme';
 import { Controls } from './input';
@@ -24,7 +24,7 @@ await document.fonts.load('800 20px Unbounded').catch(() => {});
 let view: View;
 try { view = new View($<HTMLCanvasElement>('view')); }
 catch (e) { document.body.textContent = 'Heat Check needs 3D graphics (WebGL), which this browser has turned off.'; throw e; }
-const controls = new Controls($('zone'), $('btna'), $('btnb'));
+const controls = new Controls($('zone'), $('btna'), $('btnb'), $('pad'));
 
 let screen: Screen = 'home';
 let mode: Mode = 'none';
@@ -49,7 +49,16 @@ let offset: number | null = null;
 let finished = false;
 let lastA = false;
 let rel: number | undefined;
+let wantMine = false; // who has asked for a rematch
+let wantTheirs = false;
+let rivalInMenu = false;
 const me = () => (mode === 'guest' ? 1 : 0);
+const online = () => mode === 'host' || mode === 'guest';
+/** Someone without a nickname goes by their character, so two new players aren't both "Player". */
+const myName = () => (profile.name === 'Player' ? CHARACTERS[char].name : profile.name);
+const myCard = (): Profile => ({ ...profile, name: myName() });
+function meet(who: Profile) { rival = who.name === myName() ? { ...who, name: `${who.name.slice(0, 10)} 2` } : who; }
+const tell = (m: { t: 'again' } | { t: 'menu'; on: boolean }) => { if (mode === 'host') host?.send(m); else if (mode === 'guest') guest?.send(m); };
 
 function show(s: Screen) {
   screen = s;
@@ -107,53 +116,86 @@ function begin(m: Mode) {
   guestInput = noInput();
   lastA = false;
   rel = undefined;
+  wantMine = wantTheirs = rivalInMenu = false;
+  const fresh = profile.wins + profile.losses === 0;
   if (m !== 'guest') {
     let foe = guestChar;
     if (m === 'solo') { do foe = Math.floor(Math.random() * CHARACTERS.length); while (foe === char); rival = { ...cleanProfile({}), name: CHARACTERS[foe].name }; }
-    cur = newMatch({ size: 1, level, human: [true, m === 'host'], chars: [char, foe], seed: (Math.random() * 2 ** 31) | 0 });
+    cur = newMatch({ size: 1, level, human: [true, m === 'host'], chars: [char, foe], seed: (Math.random() * 2 ** 31) | 0, gentle: m === 'solo' && fresh ? 20 : 0 });
     prev = structuredClone(cur);
     view.setMatch(cur);
   } else { cur = prev = null; snaps = []; offset = null; }
-  $('n0').textContent = m === 'guest' ? rival.name : profile.name;
-  $('n1').textContent = m === 'guest' ? profile.name : rival.name;
-  $('hint').textContent = '';
+  $('n0').textContent = m === 'guest' ? rival.name : myName();
+  $('n1').textContent = m === 'guest' ? myName() : rival.name;
   show('game');
-  if (profile.wins + profile.losses === 0) teach();
+  // Someone who played before there were dribble moves still gets that one tip.
+  lessons = makeLessons().filter((l) => fresh || (l.id === 'dribble' && !localStorage.getItem('hc-moves')));
+  text('hint', '');
+  verdict = null;
+  $('call').classList.remove('go');
+  keepAwake();
+}
+function keepAwake() {
   void (navigator as Navigator & { wakeLock?: { request(k: string): Promise<unknown> } }).wakeLock?.request('screen').catch(() => {});
 }
-let lessons = 0;
-function teach() {
-  clearInterval(lessons);
-  const touch = matchMedia('(pointer: coarse)').matches;
-  const tips = touch
-    ? ['Drag on the left to move. Drag further for turbo.', 'Hold the big button to shoot. Let go at the top.', 'Shoot on the run with turbo to dunk.']
-    : ['Arrow keys to move, Shift for turbo.', 'Hold Space to shoot. Let go at the top.', 'J steals or spins. Shoot on the run with Shift to dunk.'];
-  const next = () => { $('hint').textContent = tips.shift() ?? ''; if (!$('hint').textContent) clearInterval(lessons); };
-  next();
-  lessons = window.setInterval(next, 6000);
+
+// ---------- First game: each tip waits for its moment and goes away once done ----------
+interface Lesson { id: string; text: string; when: (s: GameState, p: Player, has: boolean) => boolean }
+let lessons: Lesson[] = [];
+let walked = 0;
+function makeLessons(): Lesson[] {
+  walked = 0;
+  const touch = matchMedia('(pointer: coarse)').matches, hoop = mode === 'guest' ? 'blue' : 'pink';
+  const dist = (p: Player) => Math.hypot(hoopX(p.team) - p.x, p.z);
+  return [
+    { id: 'move', text: touch ? 'Drag the Move stick. Push it further for turbo.' : 'Move with the arrow keys. Hold Shift for turbo.', when: () => true },
+    { id: 'power', text: 'Run through the glowing circle to grab a power-up.', when: (s) => !!s.pickup },
+    { id: 'dribble', text: touch ? 'Swipe your right thumb to dribble past them. Each way is a different move.' : 'Press J with an arrow key to dribble past them.', when: (s, p, has) => has && s.players.some((q) => q.team !== p.team && Math.hypot(q.x - p.x, q.z - p.z) < 3) },
+    { id: 'shoot', text: `You score on the ${hoop} hoop. Hold ${touch ? 'Shoot' : 'Space'}, then let go in the green.`, when: (_, p, has) => has && dist(p) < 9 },
+    { id: 'goal', text: `Take the ball to the ${hoop} hoop.`, when: (_, p, has) => has && dist(p) >= 9 },
+    { id: 'dunk', text: `To dunk, run at the hoop with turbo and press ${touch ? 'Shoot' : 'Space'}.`, when: (_, __, has) => has },
+    { id: 'steal', text: `Get close and tap ${touch ? 'Steal' : 'J'} to take the ball.`, when: (s, p, has) => !has && s.poss === 1 - p.team },
+  ];
+}
+const learned = (id: string) => { lessons = lessons.filter((l) => l.id !== id); };
+function learn(e: GameEvent) {
+  if (!lessons.length || (e.p !== me() && e.k !== 'score')) return;
+  if (e.k === 'power') learned('power');
+  if (e.k === 'move') { learned('dribble'); localStorage.setItem('hc-moves', '1'); }
+  if (e.k === 'release' || e.k === 'takeoff') { learned('shoot'); learned('goal'); }
+  if (e.k === 'takeoff') learned('dunk');
+}
+function teach(s: GameState, p: Player, i: Input, has: boolean) {
+  if (!lessons.length) return;
+  if (Math.hypot(i.mx, i.mz) > 0.3 && ++walked > 45) learned('move');
+  if (i.b && !has) learned('steal');
+  text('hint', s.phase === 'live' || s.phase === 'tip' ? lessons.find((l) => l.when(s, p, has))?.text ?? '' : '');
 }
 
 // ---------- Playing a friend ----------
-function lobby(title: string, text: string, part: 'invite' | 'codeform' | null) {
+function lobby(title: string, text: string, part: 'invite' | 'codeform' | 'wait' | 'next' | null) {
   $('lobbytitle').textContent = title;
   $('lobbytext').textContent = text;
   $('invite').hidden = part !== 'invite';
   $('codeform').hidden = part !== 'codeform';
+  $('spin').hidden = part !== 'wait';
+  $('next2').hidden = part !== 'next';
   show('lobby');
 }
 let link = '';
 function openRoom() {
   audio.unlockAudio();
-  lobby('Play a friend', 'Setting up your game…', null);
+  lobby('Play a friend', 'Setting up your game…', 'wait');
   host = new Host({
     message: (m) => {
       heardAt = performance.now();
-      if (m.t === 'hi') { guestChar = m.char; rival = m.who; host?.send({ t: 'start', who: profile }); begin('host'); }
+      if (m.t === 'hi') { guestChar = m.char; meet(m.who); host?.send({ t: 'start', who: myCard() }); begin('host'); }
       else if (m.t === 'in') guestInput = m.i;
-      else if (m.t === 'again' && finished) rematch();
+      else if (m.t === 'menu') rivalInMenu = m.on;
+      else if (m.t === 'again' && finished) theyWantMore();
     },
-    closed: () => { if (mode === 'host') { goHome(); lobby('Game over', `${rival.name} left the game.`, null); } },
-    failed: (why) => { goHome(); lobby('No connection', why, null); },
+    closed: () => { if (mode === 'host') { goHome(); lobby('Game over', `${rival.name} left the game.`, 'next'); } },
+    failed: (why) => { goHome(); lobby('No connection', why, 'next'); },
   }, (code) => {
     link = `${location.origin}${location.pathname}#join=${code}`;
     $('code').textContent = code;
@@ -171,26 +213,37 @@ $('share').onclick = async () => {
     else { await navigator.clipboard.writeText(link); b.textContent = 'Link copied'; setTimeout(() => (b.textContent = 'Send link'), 1800); }
   } catch { /* the person closed the share sheet */ }
 };
-function joinRoom(code: string) {
+function joinRoom(code: string, typed = false) {
   audio.unlockAudio();
-  lobby('Joining', 'Finding your friend…', null);
+  guest?.close();
+  const since = performance.now();
+  lobby('Joining', `Looking for game ${code}…`, 'wait');
   guest = new Guest(code, {
-    open: () => guest?.send({ t: 'hi', char, who: profile }),
-    waiting: () => { $('lobbytext').textContent = 'Your friend\'s game isn\'t open right now. Ask them to switch back to it. Still trying…'; },
+    open: () => { lobby('Joining', 'Found it. Starting…', 'wait'); guest?.send({ t: 'hi', char, who: myCard() }); },
+    waiting: () => {
+      if (typed && performance.now() - since > 5000) {
+        // Ask once, and leave whatever they are typing alone after that.
+        if ($('codeform').hidden) lobby('Joining', `Can't find game ${code}. Check the letters and try again, or wait if your friend is just switching back.`, 'codeform');
+        return;
+      }
+      $('lobbytext').textContent = 'Your friend\'s game isn\'t open right now. Ask them to switch back to it. Still trying…';
+    },
     message: (m) => {
       heardAt = performance.now();
-      if (m.t === 'start') { rival = cleanProfile(m.who); history.replaceState(null, '', location.pathname); begin('guest'); }
+      if (m.t === 'start') { meet(cleanProfile(m.who)); history.replaceState(null, '', location.pathname); begin('guest'); }
       else if (m.t === 's' && mode === 'guest') {
         const o = heardAt - m.at;
         // Follow the fastest delivery seen, drifting up slowly in case the clocks wander.
         offset = offset === null ? o : Math.min(o, offset + 0.05);
         snaps.push({ at: m.at, s: m.s, ev: m.ev, done: false });
         if (snaps.length > 90) snaps.shift();
-      } else if (m.t === 'full') { goHome(); lobby('Game is full', 'Two people are already playing. Ask for a new link.', null); }
-      else if (m.t === 'bye') { goHome(); lobby('Game over', `${rival.name} left the game.`, null); }
+      } else if (m.t === 'menu') rivalInMenu = m.on;
+      else if (m.t === 'again') { if (finished) theyWantMore(); }
+      else if (m.t === 'full') { goHome(); lobby('Game is full', 'Two people are already playing. Ask for a new link.', 'next'); }
+      else if (m.t === 'bye') { goHome(); lobby('Game over', `${rival.name} left the game.`, 'next'); }
     },
-    closed: () => { goHome(); lobby('Connection lost', 'The game ended because the phones lost each other.', null); },
-    failed: (why) => { goHome(); lobby('No connection', why, null); },
+    closed: () => { goHome(); lobby('Connection lost', 'The game ended because the phones lost each other.', 'next'); },
+    failed: (why) => { goHome(); lobby('No connection', why, 'next'); },
   });
 }
 const codeFromUrl = () => /^#join=([A-Za-z]{4})$/.exec(location.hash)?.[1].toUpperCase() ?? '';
@@ -201,33 +254,49 @@ function checkInvite() {
 }
 addEventListener('hashchange', checkInvite);
 
-$('friend').onclick = openRoom;
+$('friend').onclick = $('lobbyfriend').onclick = openRoom;
 $('join').onclick = () => joinRoom(codeFromUrl());
-$('solo').onclick = () => { audio.unlockAudio(); begin('solo'); };
+$('solo').onclick = $('lobbysolo').onclick = () => { audio.unlockAudio(); begin('solo'); };
 $('codebtn').onclick = () => lobby('Join a friend', 'Type the four letters on their screen.', 'codeform');
 $<HTMLFormElement>('codeform').onsubmit = (e) => {
   e.preventDefault();
   const v = $<HTMLInputElement>('codein').value.trim().toUpperCase();
-  if (/^[A-Z]{4}$/.test(v)) { $<HTMLInputElement>('codein').blur(); joinRoom(v); } else $('lobbytext').textContent = 'The code is four letters.';
+  if (/^[A-Z]{4}$/.test(v)) { $<HTMLInputElement>('codein').blur(); joinRoom(v, true); } else $('lobbytext').textContent = 'The code is four letters.';
 };
 $('lobbyback').onclick = () => { goHome(); checkInvite(); };
 
 // ---------- Pause and game over ----------
 $('pause').onclick = () => {
-  $('pausetitle').textContent = mode === 'solo' ? 'Paused' : 'Still playing';
+  $('pausetitle').textContent = mode === 'solo' ? 'Paused' : 'The game is still running!';
+  $('quit').textContent = 'Leave game';
+  tell({ t: 'menu', on: true });
   $('mute').textContent = audio.isMuted() ? 'Turn sound on' : 'Turn sound off';
   show('paused');
 };
-$('resume').onclick = () => show('game');
-$('quit').onclick = goHome;
+$('resume').onclick = () => { tell({ t: 'menu', on: false }); show(finished ? 'over' : 'game'); };
+$('quit').onclick = () => {
+  const ask = `Tap again to leave. It ends the game for ${rival.name} too.`;
+  if (online() && !finished && $('quit').textContent !== ask) $('quit').textContent = ask;
+  else goHome();
+};
 $('home2').onclick = goHome;
 $('mute').onclick = () => { audio.setMuted(!audio.isMuted()); $('mute').textContent = audio.isMuted() ? 'Turn sound on' : 'Turn sound off'; };
 $('again').onclick = () => {
   if (mode === 'solo') begin('solo');
-  else if (mode === 'host') rematch();
-  else { guest?.send({ t: 'again' }); $('overnote').textContent = `Asking ${rival.name} for a rematch…`; }
+  else if (!wantMine) {
+    wantMine = true;
+    tell({ t: 'again' });
+    if (wantTheirs) rematch();
+    else { $('overnote').textContent = `Waiting for ${rival.name} to say yes…`; $<HTMLButtonElement>('again').disabled = true; }
+  }
 };
-function rematch() { host?.send({ t: 'start', who: profile }); begin('host'); }
+function theyWantMore() {
+  wantTheirs = true;
+  if (wantMine) rematch();
+  else { $('overnote').textContent = `${rival.name} wants a rematch!`; $('again').textContent = 'Rematch'; }
+}
+/** Both said yes. The host starts it and the guest waits to be told. */
+function rematch() { if (mode === 'host') { host?.send({ t: 'start', who: myCard() }); begin('host'); } }
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'solo' && screen === 'game' && !finished) $('pause').click(); });
 
 function gameOver(s: GameState) {
@@ -235,6 +304,9 @@ function gameOver(s: GameState) {
   const m = me(), won = s.score[m] > s.score[1 - m];
   profile = recordResult(profile, won);
   saveProfile(profile);
+  text('hint', '');
+  $('again').textContent = 'Play again';
+  $<HTMLButtonElement>('again').disabled = false;
   $('overtitle').textContent = won ? 'You win!' : `${rival.name} wins`;
   $('overscore').textContent = `${s.score[m]} – ${s.score[1 - m]}`;
   const box = $('box');
@@ -245,8 +317,9 @@ function gameOver(s: GameState) {
     box.append(r);
   };
   row('th', ['', 'Dunks', 'Blocks', 'Steals']);
-  for (const p of [s.players[m], s.players[1 - m]]) row('td', [p.team === m ? profile.name : rival.name, p.dunks, p.blocks, p.steals]);
+  for (const p of [s.players[m], s.players[1 - m]]) row('td', [p.team === m ? myName() : rival.name, p.dunks, p.blocks, p.steals]);
   $('overnote').textContent = won && profile.streak > 1 ? `${profile.streak} wins in a row.` : '';
+  if (wantTheirs) theyWantMore();
   setTimeout(() => { if (finished && mode !== 'none') show('over'); }, 1500);
 }
 
@@ -260,6 +333,7 @@ const LINES = {
   shove: ['Flattened!', 'Move!'],
 };
 let quietUntil = 0;
+let moved = '', movedUntil = 0;
 function call(text: string, sub = '', color = '#ffffff', weight = 1) {
   const now = performance.now();
   if (weight < 2 && now < quietUntil) return;
@@ -269,26 +343,41 @@ function call(text: string, sub = '', color = '#ffffff', weight = 1) {
   if (sub) { const s = document.createElement('small'); s.textContent = sub; c.append(s); }
   c.style.color = color;
   c.style.setProperty('--glow', color === '#ffffff' ? '#5b78ff' : color);
+  c.classList.toggle('long', weight > 1);
   c.classList.remove('go');
   void c.offsetWidth;
   c.classList.add('go');
 }
 const any = (a: string[]) => a[Math.floor(Math.random() * a.length)];
-const nameOf = (id: number) => (id === me() ? profile.name : rival.name);
+const nameOf = (id: number) => (id === me() ? myName() : rival.name);
 
-function onEvent(e: GameEvent, s: GameState) {
+function onEvent(e: GameEvent, s: GameState, all: GameEvent[]) {
   view.event(e, s);
+  learn(e);
   audio.playEvent(e);
   const mine = e.p === me(), hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
   switch (e.k) {
     case 'go': call('Tip off!'); break;
-    case 'score': call(any(LINES[e.s as 'dunk' | 'three' | 'two']), `+${e.n} ${nameOf(e.p!)}`, hex(TEAM_COLORS[e.p!])); if (e.s === 'dunk') navigator.vibrate?.(60); break;
-    case 'block': call(any(LINES.block)); navigator.vibrate?.(30); break;
-    case 'steal': call(any(LINES.steal)); break;
-    case 'shove': call(any(LINES.shove)); navigator.vibrate?.(40); break;
+    case 'score': {
+      // Say everything about a basket at once, so nothing is left to cover the next play.
+      const who = nameOf(e.p!), has = (k: string) => all.some((x) => x.k === k);
+      if (has('fire')) call('Heat check!', `+${e.n} ${who} is on fire`, '#ffa04a', 2);
+      else call(any(LINES[e.s as 'dunk' | 'three' | 'two']), `+${e.n} ${who}${has('warm') ? ', heating up' : ''}`, hex(TEAM_COLORS[e.p!]));
+      if (e.s === 'dunk') navigator.vibrate?.(60);
+      break;
+    }
+    case 'block': call(any(LINES.block), `${nameOf(e.p!)} blocked it`); navigator.vibrate?.(30); break;
+    case 'steal': call(mine ? any(LINES.steal) : 'Robbed!', `${nameOf(e.p!)} took the ball`); break;
+    case 'shove': call(any(LINES.shove), `${nameOf(e.p!)} hit the floor`); navigator.vibrate?.(40); break;
+    case 'move': if (mine) { moved = MOVES[e.s as Move].name; movedUntil = performance.now() + 650; } break; // the button names it
+    case 'ankles': call('Ankles!', mine ? '' : `${nameOf(e.p!)} shook you`); navigator.vibrate?.(30); break;
     case 'power': { const p = POWERS[e.s as PowerId]; call(p.name, mine ? p.blurb : `${nameOf(e.p!)} got it`, hex(p.color), 2); break; }
-    case 'warm': setTimeout(() => call('Heating up', `${nameOf(e.p!)}: one more to catch fire`, '#ffa04a', 2), 900); break;
-    case 'fire': setTimeout(() => call('Heat check!', `${nameOf(e.p!)} is on fire`, '#ffa04a', 2), 900); break;
+    case 'release': {
+      if (!mine) break;
+      const off = e.n!, good = Math.abs(off) <= 0.05;
+      verdict = { word: good ? 'Perfect!' : off < 0 ? 'Early' : 'Late', good, at: Math.min(1, (off + BEST_RELEASE) / 0.66), until: performance.now() + 650 };
+      break;
+    }
     case 'shotclock': call('Too slow!', 'Shot clock ran out'); break;
     case 'overtime': call('Overtime!', '30 more seconds', '#ffa04a', 2); break;
     case 'buzzer': call('Time!', '', '#ffffff', 2); break;
@@ -296,35 +385,76 @@ function onEvent(e: GameEvent, s: GameState) {
 }
 
 // ---------- HUD ----------
-const text = (id: string, v: string) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
+function text(id: string, v: string) { const e = $(id); if (e.textContent !== v) e.textContent = v; }
+let verdict: { word: string; good: boolean; at: number; until: number } | null = null;
+let acting = false;
+/** A labelled power-up with its time running down. */
+function chip(id: string, kind: PowerId | null, left: number) {
+  const e = $(id);
+  e.hidden = !kind;
+  if (!kind) return;
+  const w = POWERS[kind];
+  e.style.setProperty('--c', '#' + w.color.toString(16).padStart(6, '0'));
+  e.querySelector('path')!.setAttribute('d', w.icon);
+  e.querySelector('span')!.textContent = w.name;
+  e.querySelector('i')!.style.transform = `scaleX(${left})`;
+}
+/** Points at something that is off the side of the screen. */
+function edge(id: string, show: boolean, x: number, y: number, z: number, color: number, drop = 0) {
+  const e = $(id), at = show ? view.project(x, y, z) : null;
+  e.hidden = !at || (at.x > 0 && at.x < innerWidth);
+  if (e.hidden) return;
+  const left = at!.x <= 0;
+  e.classList.toggle('left', left);
+  e.style.setProperty('--c', '#' + color.toString(16).padStart(6, '0'));
+  e.style.transform = `translate(${left ? 32 : innerWidth - 32}px, ${Math.max(150, Math.min(innerHeight * 0.5, at!.y)) + drop}px)`;
+}
 function hud(s: GameState) {
   text('s0', String(s.score[0])); text('s1', String(s.score[1]));
   const c = Math.ceil(s.clock);
   text('clock', s.clock < 10 && s.clock > 0 ? s.clock.toFixed(1) : `${Math.floor(c / 60)}:${String(c % 60).padStart(2, '0')}`);
   text('shotclock', s.phase === 'live' && s.shotClock < 6 ? `Shoot! ${Math.ceil(s.shotClock)}` : s.ot ? 'Overtime' : '');
-  document.querySelector('.t0')!.classList.toggle('lit', s.players[0].fire > 0);
-  document.querySelector('.t1')!.classList.toggle('lit', s.players[1].fire > 0);
-  const p = s.players[me()], has = s.ball.mode === 'held' && s.ball.holder === p.id;
-  const d = Math.hypot(hoopX(p.team) - p.x, p.z), dunk = has && d < dunkRange(p, true);
-  text('btna', has ? (dunk ? 'Dunk' : 'Shoot') : 'Jump');
-  text('btnb', has ? 'Spin' : 'Steal');
-  $('btna').classList.toggle('dunk', dunk);
-  const pw = $('power');
-  pw.hidden = !p.power;
-  if (p.power) {
-    const w = POWERS[p.power];
-    pw.style.setProperty('--c', '#' + w.color.toString(16).padStart(6, '0'));
-    pw.querySelector('path')!.setAttribute('d', w.icon);
-    pw.querySelector('span')!.textContent = w.name;
-    pw.querySelector('i')!.style.transform = `scaleX(${p.powerT / w.seconds})`;
+  for (const q of s.players) {
+    const side = document.querySelector<HTMLElement>(`.t${q.team}`)!;
+    side.classList.toggle('lit', q.fire > 0);
+    side.classList.toggle('has', !!q.power);
+    side.style.setProperty('--f', String(q.fire / 20));
+    if (q.power) {
+      side.style.setProperty('--c', '#' + POWERS[q.power].color.toString(16).padStart(6, '0'));
+      side.querySelector('path')!.setAttribute('d', POWERS[q.power].icon);
+    }
   }
-  const at = view.project(p.x, p.y + (p.power === 'giant' ? 3.5 : 2.45), p.z);
-  $('me').style.transform = `translate(${at.x}px, ${at.y - 26}px)`;
+  const p = s.players[me()], has = s.ball.mode === 'held' && s.ball.holder === p.id;
+  const d = Math.hypot(hoopX(p.team) - p.x, p.z), i = localInput();
+  // Mid-move the labels stay as they were when the move began.
+  if (p.act === 'run' || has !== acting) {
+    const dunk = has && canDunk(p, i.t), near = has && !dunk && d < dunkRange(p, true);
+    text('btna', has ? (dunk ? 'Dunk' : 'Shoot') : 'Jump');
+    $('btna').classList.toggle('dunk', dunk);
+    if (near) $('btna').dataset.tip = 'turbo to dunk'; else delete $('btna').dataset.tip;
+  }
+  acting = has;
+  text('blabel', !has ? 'Steal' : performance.now() < movedUntil ? moved : 'Dribble');
+  $('btnb').classList.toggle('dribble', has);
+  controls.dribbling = has;
+  chip('power', p.power, p.power ? p.powerT / POWERS[p.power].seconds : 0);
+  chip('bigball', s.ball.big > 0 ? 'bigball' : null, s.ball.big / BIG_BALL_SECONDS);
+  edge('tohoop', has && s.phase === 'live', hoopX(p.team), 3, 0, TEAM_COLORS[p.team]);
+  if (s.pickup) $('topower').querySelector('path')!.setAttribute('d', POWERS[s.pickup.kind].icon);
+  edge('topower', !!s.pickup, s.pickup?.x ?? 0, 1, s.pickup?.z ?? 0, s.pickup ? POWERS[s.pickup.kind].color : 0, $('tohoop').hidden ? 0 : 50);
+
+  const shooting = has && p.act === 'shoot';
+  if (shooting || (verdict && performance.now() > verdict.until)) verdict = null;
+  const at = view.project(p.x, p.y + (p.power === 'giant' ? 3.3 : 2.25), p.z);
+  $('me').style.transform = `translate(${Math.max(62, Math.min(innerWidth - 62, at.x))}px, ${Math.max(86, at.y)}px) translateY(-100%)`;
   $('me').hidden = p.act === 'dunk' || p.act === 'hang';
   $('turbo').style.setProperty('--v', String(p.turbo));
-  const shooting = has && p.act === 'shoot';
-  $('meter').style.visibility = shooting ? 'visible' : 'hidden';
-  if (shooting) $('meter').style.setProperty('--v', String(Math.min(1, p.actT / 0.66)));
+  $('meter').hidden = !shooting && !verdict;
+  $('call').classList.toggle('aside', shooting || !!verdict); // the meter comes first
+  $('meter').style.setProperty('--v', String(verdict ? verdict.at : Math.min(1, p.actT / 0.66)));
+  text('verdict', verdict?.word ?? '');
+  $('verdict').style.color = verdict?.good ? '#8dff7a' : '#fff';
+  teach(s, p, i, has);
 }
 
 // ---------- Main loop ----------
@@ -333,13 +463,15 @@ function localInput(): Input { return screen === 'game' ? controls.read() : noIn
 function runHost(dt: number) {
   if (!cur || !prev) return;
   if (mode === 'solo' && screen === 'paused') return;
+  // Hold the game while the other phone is away, say for a text message.
+  if (mode === 'host' && performance.now() - heardAt > 1500 && !finished) { view.frame(prev, cur, 1, dt, me()); hud(cur); return; }
   acc += Math.min(dt, 0.1) * timeScale(cur);
   const mine = localInput();
   while (acc >= DT) {
     acc -= DT;
     prev = structuredClone(cur);
     step(cur, [mine, mode === 'host' ? guestInput : null]);
-    for (const e of cur.events) onEvent(e, cur);
+    for (const e of cur.events) onEvent(e, cur, cur.events);
     if (mode === 'host') {
       pending.push(...cur.events);
       if (++sendTick % 2 === 0 && host?.clear) { host.send({ t: 's', at: performance.now(), s: { ...cur, events: [] }, ev: pending }); pending = []; }
@@ -368,13 +500,14 @@ function runGuest(dt: number) {
   if (!cur) view.setMatch(b.s);
   prev = a.s;
   cur = b.s;
-  for (const n of [a, b]) if (!n.done && (n.at <= at || n === a)) { n.done = true; for (const e of n.ev) onEvent(e, n.s); }
+  for (const n of [a, b]) if (!n.done && (n.at <= at || n === a)) { n.done = true; for (const e of n.ev) onEvent(e, n.s, n.ev); }
   const k = Math.max(0, Math.min(1, (at - a.at) / (b.at - a.at || 1)));
   view.frame(a.s, b.s, k, dt, me());
   hud(b.s);
   if (b.s.phase === 'over' && !finished) gameOver(b.s);
 }
 
+const AWAY = 30_000; // how long to wait for a silent phone
 let last = performance.now();
 function loop(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
@@ -384,12 +517,20 @@ function loop(now: number) {
     if (mode === 'guest') runGuest(dt); else runHost(dt);
     if (mode !== 'solo') {
       const quiet = now - heardAt;
-      $('lag').hidden = quiet < 1500;
-      if (quiet > 12_000) { if (mode === 'host') host?.kick(); else { goHome(); lobby('Connection lost', 'The other phone stopped answering.', null); } }
+      $('lag').hidden = quiet < 1500 && !rivalInMenu;
+      text('lag', quiet >= 1500 ? `Waiting for ${rival.name} to come back… ${Math.max(0, Math.ceil((AWAY - quiet) / 1000))}` : `${rival.name} is in the menu`);
+      if (quiet > AWAY) { if (mode === 'host') host?.kick(); else { goHome(); lobby('Connection lost', 'The other phone stopped answering.', null); } }
     } else $('lag').hidden = true;
   }
   requestAnimationFrame(loop);
 }
+// Phones silence audio and drop the screen lock after a call or an app switch, so ask again.
+document.addEventListener('pointerdown', () => audio.unlockAudio());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  heardAt = performance.now(); // the other phone wasn't silent, this one was asleep
+  if (mode !== 'none') keepAwake();
+});
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 

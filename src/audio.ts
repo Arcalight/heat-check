@@ -71,7 +71,9 @@ export function playEvent(e: GameEvent) {
   switch (e.k) {
     case 'bounce': tone(150, 62, 0.11, 0.5 * (e.n ?? 1)); hiss(900, 0.03, 0.12 * (e.n ?? 1)); break;
     case 'rim': tone(410, 390, 0.35, 0.16, 'square'); tone(1130, 1100, 0.28, 0.07, 'triangle'); break;
-    case 'jump': case 'spin': hiss(500, 0.14, 0.13, 'bandpass', 1500); break;
+    case 'jump': hiss(500, 0.14, 0.13, 'bandpass', 1500); break;
+    case 'move': hiss(500, 0.14, 0.13, 'bandpass', 1500); tone(1500, 2100, 0.07, 0.05, 'triangle'); break; // shoe squeak
+    case 'ankles': tone(520, 130, 0.35, 0.16, 'square'); cheer(0.9); break;
     case 'takeoff': hiss(300, 0.6, 0.3, 'bandpass', 2600); break;
     case 'pass': hiss(1200, 0.1, 0.15); break;
     case 'perfect': tone(1320, 1330, 0.16, 0.13, 'triangle'); break;

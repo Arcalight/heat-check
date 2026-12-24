@@ -1,4 +1,5 @@
-// Static game data: court dimensions, characters, power-ups and difficulty levels.
+// Static game data: court dimensions, characters, dribble moves, power-ups and difficulty levels.
+import type { Move } from './types';
 
 export const DT = 1 / 60;
 export const COURT = { hx: 11.2, hz: 6.2 };
@@ -40,6 +41,15 @@ export const CHARACTERS: Character[] = [
   { name: 'Pip', tag: 'Small and rude', skin: 0xdfa27a, hair: 'cap', hairColor: 0xff4d6d, shoes: 0x9dff3d, build: 0.95, tall: 0.86, speed: 5, shot: 4, dunk: 1, guard: 3 },
 ];
 
+/** Dribble moves. A swipe or the stick picks one, relative to the hoop you attack. */
+export const MOVES: Record<Move, { name: string; secs: number; speed: number; turbo: number; safe: number }> = {
+  spin: { name: 'Spin', secs: 0.34, speed: 10.5, turbo: 0.22, safe: 0.5 },
+  cross: { name: 'Cross', secs: 0.24, speed: 9, turbo: 0.14, safe: 0.32 },
+  stepback: { name: 'Step back', secs: 0.3, speed: 8, turbo: 0.16, safe: 0.4 },
+  hesi: { name: 'Hesi', secs: 0.28, speed: 0, turbo: 0.08, safe: 0.3 },
+};
+export const isMove = (act: string): act is Move => act in MOVES;
+
 export type PowerId = 'moon' | 'bolt' | 'magnet' | 'giant' | 'freeze' | 'gold' | 'bigball';
 
 export interface Power {
@@ -69,11 +79,12 @@ export interface Level {
   steal: number; // attempts per second when in range
   shove: number;
   jump: number;
+  dribble: number; // moves per second when guarded closely
   aim: number; // added to shot chance
 }
 
 export const LEVELS: Level[] = [
-  { name: 'Rookie', speed: 0.8, timing: 0.17, steal: 0.35, shove: 0.05, jump: 1.2, aim: -0.12 },
-  { name: 'Pro', speed: 0.93, timing: 0.1, steal: 0.8, shove: 0.2, jump: 3, aim: 0 },
-  { name: 'Legend', speed: 1.03, timing: 0.05, steal: 1.4, shove: 0.45, jump: 6, aim: 0.05 },
+  { name: 'Rookie', speed: 0.8, timing: 0.17, steal: 0.35, shove: 0.05, jump: 1.2, dribble: 0.4, aim: -0.12 },
+  { name: 'Pro', speed: 0.93, timing: 0.1, steal: 0.8, shove: 0.2, jump: 3, dribble: 1, aim: 0 },
+  { name: 'Legend', speed: 1.03, timing: 0.05, steal: 1.4, shove: 0.45, jump: 6, dribble: 1.8, aim: 0.05 },
 ];
