@@ -92,6 +92,7 @@ export class Designer {
     }
     const part = PARTS[kind].find((p) => p.key === this.at[kind])!;
     opts.dataset.show = part.show;
+    $('gearnumrow').hidden = !(part.key === 'logo' && LOGOS[look.logo] === 'Number');
     const names = part.show === 'color' ? PALETTE.map((c) => c.name) : part.show === 'pattern' ? PATTERNS : part.show === 'logo' ? LOGOS : part.words!;
     names.forEach((name, i) => {
       if (kind === 'ball' && part.key === 'main' && i === BLACK) return; // it would vanish into the night
@@ -105,12 +106,11 @@ export class Designer {
         pattern(c.getContext('2d')!, 128, 64, i, css(look.main), css(look.accent));
         b.append(c, name);
       } else if (LOGO_PATHS[name]) b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${LOGO_PATHS[name]}"/></svg>`;
-      else b.textContent = name;
+      else b.textContent = name === 'Number' ? '#' : name;
       b.onclick = () => this.pick(part.key, i);
       opts.append(b);
     });
     const num = $('gearnum') as HTMLInputElement;
-    $('gearnumrow').hidden = !(part.key === 'logo' && LOGOS[look.logo] === 'Number');
     if (document.activeElement !== num) num.value = String(this.shoe.num);
     $('gearreset').textContent = kind === 'shoe' ? `${this.who}'s own shoes` : 'Classic ball';
     $('gearreset').hidden = !this.gear[kind];

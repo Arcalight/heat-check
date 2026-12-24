@@ -109,7 +109,7 @@ function logo(g: G, s: Shoe, x: number, y: number, size: number, flip: boolean) 
   const name = LOGOS[s.logo];
   if (name === 'None') return;
   g.save();
-  g.translate(x, y); g.scale(flip ? -size / 24 : size / 24, size / 24);
+  g.translate(x, y); g.scale(flip ? -size / 24 : size / 24, (size / 24) * [1, 0.8, 0.66][s.shape]); // taller shoes stretch the canvas upward
   g.fillStyle = css(s.laces); g.strokeStyle = s.laces === 1 ? '#ffffff' : INK; g.lineWidth = 4; g.lineJoin = 'round';
   if (name === 'Number') {
     g.font = "italic 800 27px 'Saira Condensed', sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -131,7 +131,7 @@ export function paintShoe(g: G, W: number, H: number, s: Shoe) {
     panel('M101 -1V101H74C78 80 82 55 80 -1z'); // toe cap
     panel('M-1 101V35C8 38 16 60 17 101z'); // heel
     panel('M50 -1H76C74 10 66 17 54 17z'); // where the laces sit
-    logo(g, s, W * 0.44, h * 0.58, h * 0.5, flip);
+    logo(g, s, W * (s.shape ? 0.33 : 0.4), h * (s.shape ? 0.64 : 0.6), h * 0.6, flip);
     g.restore();
   }
 }

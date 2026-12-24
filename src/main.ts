@@ -64,6 +64,7 @@ const tell = (m: { t: 'again' } | { t: 'menu'; on: boolean }) => { if (mode === 
 function show(s: Screen) {
   screen = s;
   document.body.dataset.screen = s;
+  if (s === 'home') placeFeet();
   if (s !== 'game') controls.reset();
   audio.setCrowd(s === 'game');
 }
@@ -77,6 +78,7 @@ function drawHome() {
     .map(([k, v]) => `<dt>${k}</dt><dd style="--v:${v}" aria-label="${v} of 5"></dd>`).join('');
   const p = profile;
   $('record').textContent = p.wins + p.losses ? `${p.wins} won, ${p.losses} lost. Best streak ${p.best}.` : '';
+  placeFeet();
   document.querySelectorAll('#levels button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === level)));
 }
 LEVELS.forEach((l, i) => {
@@ -92,6 +94,15 @@ const nick = $<HTMLInputElement>('nick');
 nick.value = profile.name === 'Player' ? '' : profile.name;
 nick.onchange = () => { profile = cleanProfile({ ...profile, name: nick.value }); nick.value = profile.name === 'Player' ? '' : profile.name; saveProfile(profile); };
 nick.onkeydown = (e) => { if (e.key === 'Enter') nick.blur(); };
+
+/** Where the character stands: on top of their card, a little right of its middle when sideways, clear of the title. */
+let feet = { x: 0, y: 0 };
+function placeFeet() {
+  const r = document.querySelector('.card')!.getBoundingClientRect();
+  if (r.width) feet = { x: r.left + r.width / 2 + (innerWidth > innerHeight ? 34 : 0), y: r.top - 12 };
+}
+new ResizeObserver(placeFeet).observe(document.querySelector('.card')!);
+addEventListener('resize', placeFeet);
 
 const designer = new Designer((gear) => { profile = { ...profile, gear }; saveProfile(profile); }, audio.click);
 $('gearbtn').onclick = () => { audio.click(); designer.open(profile.gear, char, CHARACTERS[char].name); show('gear'); };
@@ -133,8 +144,8 @@ function begin(m: Mode) {
   $('n0').textContent = m === 'guest' ? rival.name : myName();
   $('n1').textContent = m === 'guest' ? myName() : rival.name;
   show('game');
-  // Someone who played before there were dribble moves still gets that one tip.
-  lessons = makeLessons().filter((l) => fresh || (l.id === 'dribble' && !localStorage.getItem('hc-moves')));
+  // Someone who played before there were dribble moves or pump fakes still gets those tips.
+  lessons = makeLessons().filter((l) => fresh || (l.id === 'dribble' && !localStorage.getItem('hc-moves')) || (l.id === 'fake' && !localStorage.getItem('hc-fake')));
   text('hint', '');
   verdict = null;
   $('call').classList.remove('go');
@@ -145,9 +156,11 @@ function keepAwake() {
 }
 
 // ---------- First game: each tip waits for its moment and goes away once done ----------
-interface Lesson { id: string; text: string; when: (s: GameState, p: Player, has: boolean) => boolean }
+interface Lesson { id: string; text: string; when: (s: GameState, p: Player, has: boolean) => boolean; seen?: number }
 let lessons: Lesson[] = [];
 let walked = 0;
+let shownAt = 0; // when the tip on screen was last drawn
+const TIP_MS = 8000; // enough to read it, then it stops nagging
 function makeLessons(): Lesson[] {
   walked = 0;
   const touch = matchMedia('(pointer: coarse)').matches, hoop = mode === 'guest' ? 'blue' : 'pink';
@@ -157,6 +170,7 @@ function makeLessons(): Lesson[] {
     { id: 'power', text: 'Run through the glowing circle to grab a power-up.', when: (s) => !!s.pickup },
     { id: 'dribble', text: touch ? 'Swipe your right thumb to dribble past them. Each way is a different move.' : 'Press J with an arrow key to dribble past them.', when: (s, p, has) => has && s.players.some((q) => q.team !== p.team && Math.hypot(q.x - p.x, q.z - p.z) < 3) },
     { id: 'shoot', text: `You score on the ${hoop} hoop. Hold ${touch ? 'Shoot' : 'Space'}, then let go in the green.`, when: (_, p, has) => has && dist(p) < 9 },
+    { id: 'fake', text: `Tap ${touch ? 'Shoot' : 'Space'} to pump fake. Hold it to really shoot.`, when: (s, p, has) => has && s.players.some((q) => q.team !== p.team && Math.hypot(q.x - p.x, q.z - p.z) < 3) },
     { id: 'goal', text: `Take the ball to the ${hoop} hoop.`, when: (_, p, has) => has && dist(p) >= 9 },
     { id: 'dunk', text: `To dunk, run at the hoop with turbo and press ${touch ? 'Shoot' : 'Space'}.`, when: (_, __, has) => has },
     { id: 'steal', text: `Get close and tap ${touch ? 'Steal' : 'J'} to take the ball.`, when: (s, p, has) => !has && s.poss === 1 - p.team },
@@ -167,14 +181,19 @@ function learn(e: GameEvent) {
   if (!lessons.length || (e.p !== me() && e.k !== 'score')) return;
   if (e.k === 'power') learned('power');
   if (e.k === 'move') { learned('dribble'); localStorage.setItem('hc-moves', '1'); }
+  if (e.k === 'fake') { learned('fake'); localStorage.setItem('hc-fake', '1'); }
   if (e.k === 'release' || e.k === 'takeoff') { learned('shoot'); learned('goal'); }
   if (e.k === 'takeoff') learned('dunk');
 }
 function teach(s: GameState, p: Player, i: Input, has: boolean) {
-  if (!lessons.length) return;
+  if (!lessons.length) return text('hint', '');
   if (Math.hypot(i.mx, i.mz) > 0.3 && ++walked > 45) learned('move');
   if (i.b && !has) learned('steal');
-  text('hint', s.phase === 'live' || s.phase === 'tip' ? lessons.find((l) => l.when(s, p, has))?.text ?? '' : '');
+  const tip = s.phase === 'live' || s.phase === 'tip' ? lessons.find((l) => l.when(s, p, has)) : undefined, now = performance.now();
+  if (tip) tip.seen = (tip.seen ?? 0) + Math.min(100, now - shownAt);
+  shownAt = now;
+  text('hint', tip?.text ?? '');
+  if (tip && tip.id !== 'move' && tip.seen! > TIP_MS) learned(tip.id);
 }
 
 // ---------- Playing a friend ----------
@@ -214,7 +233,7 @@ function openRoom() {
 $('share').onclick = async () => {
   const b = $('share');
   try {
-    if (navigator.share) await navigator.share({ title: 'Heat Check', text: `${profile.name} wants a 1v1. Tap to play:`, url: link });
+    if (navigator.share) await navigator.share({ title: 'Heat Check', text: `${myName()} wants a 1v1. Tap to play:`, url: link });
     else { await navigator.clipboard.writeText(link); b.textContent = 'Link copied'; setTimeout(() => (b.textContent = 'Send link'), 1800); }
   } catch { /* the person closed the share sheet */ }
 };
@@ -275,7 +294,6 @@ $('pause').onclick = () => {
   $('pausetitle').textContent = mode === 'solo' ? 'Paused' : 'The game is still running!';
   $('quit').textContent = 'Leave game';
   tell({ t: 'menu', on: true });
-  $('mute').textContent = audio.isMuted() ? 'Turn sound on' : 'Turn sound off';
   show('paused');
 };
 $('resume').onclick = () => { tell({ t: 'menu', on: false }); show(finished ? 'over' : 'game'); };
@@ -285,7 +303,16 @@ $('quit').onclick = () => {
   else goHome();
 };
 $('home2').onclick = goHome;
-$('mute').onclick = () => { audio.setMuted(!audio.isMuted()); $('mute').textContent = audio.isMuted() ? 'Turn sound on' : 'Turn sound off'; };
+const speakers = [$('sound'), $('mute')];
+function drawSound() {
+  for (const b of speakers) {
+    b.classList.toggle('off', audio.isMuted());
+    b.querySelector('span')!.textContent = audio.isMuted() ? 'Sound off' : 'Sound on';
+    b.setAttribute('aria-pressed', String(!audio.isMuted()));
+  }
+}
+for (const b of speakers) b.onclick = () => { audio.setMuted(!audio.isMuted()); drawSound(); };
+drawSound();
 $('again').onclick = () => {
   if (mode === 'solo') begin('solo');
   else if (!wantMine) {
@@ -309,6 +336,7 @@ function gameOver(s: GameState) {
   const m = me(), won = s.score[m] > s.score[1 - m];
   profile = recordResult(profile, won);
   saveProfile(profile);
+  audio.finish(won);
   text('hint', '');
   $('again').textContent = 'Play again';
   $<HTMLButtonElement>('again').disabled = false;
@@ -375,6 +403,8 @@ function onEvent(e: GameEvent, s: GameState, all: GameEvent[]) {
     case 'steal': call(mine ? any(LINES.steal) : 'Robbed!', `${nameOf(e.p!)} took the ball`); break;
     case 'shove': call(any(LINES.shove), `${nameOf(e.p!)} hit the floor`); navigator.vibrate?.(40); break;
     case 'move': if (mine) { moved = MOVES[e.s as Move].name; movedUntil = performance.now() + 650; } break; // the button names it
+    case 'bit': call('Got \'em!', mine ? '' : `${nameOf(e.p!)} faked you out`); break;
+    case 'shatter': call('Shattered!', `${nameOf(e.p!)} wins it with a dunk`, '#ffa04a', 2); navigator.vibrate?.([80, 40, 160]); break;
     case 'ankles': call('Ankles!', mine ? '' : `${nameOf(e.p!)} shook you`); navigator.vibrate?.(30); break;
     case 'power': { const p = POWERS[e.s as PowerId]; call(p.name, mine ? p.blurb : `${nameOf(e.p!)} got it`, hex(p.color), 2); break; }
     case 'release': {
@@ -393,6 +423,7 @@ function onEvent(e: GameEvent, s: GameState, all: GameEvent[]) {
 function text(id: string, v: string) { const e = $(id); if (e.textContent !== v) e.textContent = v; }
 let verdict: { word: string; good: boolean; at: number; until: number } | null = null;
 let acting = false;
+let lastTick = 99;
 /** A labelled power-up with its time running down. */
 function chip(id: string, kind: PowerId | null, left: number) {
   const e = $(id);
@@ -418,6 +449,10 @@ function hud(s: GameState) {
   text('s0', String(s.score[0])); text('s1', String(s.score[1]));
   const c = Math.ceil(s.clock);
   text('clock', s.clock < 10 && s.clock > 0 ? s.clock.toFixed(1) : `${Math.floor(c / 60)}:${String(c % 60).padStart(2, '0')}`);
+  // Count down the last seconds out loud.
+  const left = s.phase === 'live' ? Math.ceil(Math.min(s.clock, s.ball.mode === 'held' ? s.shotClock : 99)) : 99;
+  if (left !== lastTick && left <= 5 && left > 0) audio.tick(left === 1);
+  lastTick = left;
   text('shotclock', s.phase === 'live' && s.shotClock < 6 ? `Shoot! ${Math.ceil(s.shotClock)}` : s.ot ? 'Overtime' : '');
   for (const q of s.players) {
     const side = document.querySelector<HTMLElement>(`.t${q.team}`)!;
@@ -518,7 +553,7 @@ function loop(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (screen === 'gear') { designer.tick(dt); view.design(designer.showing, designer.turn, designer.tilt, dt); }
-  else if (mode === 'none') view.menu(char, profile.gear, dt);
+  else if (mode === 'none') view.menu(char, profile.gear, feet, dt);
   else {
     if (mode === 'guest') runGuest(dt); else runHost(dt);
     if (mode !== 'solo') {
@@ -531,9 +566,13 @@ function loop(now: number) {
   requestAnimationFrame(loop);
 }
 // Phones silence audio and drop the screen lock after a call or an app switch, so ask again.
-document.addEventListener('pointerdown', () => audio.unlockAudio());
+// Only the end of a touch counts as permission, and in a game no click follows it.
+for (const n of ['touchend', 'click', 'keydown']) document.addEventListener(n, () => audio.unlockAudio(), { capture: true });
+// Every menu button makes a sound, except those that already have their own.
+document.addEventListener('click', (e) => { if ((e.target as Element).closest?.('.big, .link, #pause')) audio.click(); }, { capture: true });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) return;
+  if (document.hidden) { audio.sleepAudio(); return; }
+  audio.unlockAudio(); // works on its own on some phones, otherwise the next tap does it
   heardAt = performance.now(); // the other phone wasn't silent, this one was asleep
   if (mode !== 'none') keepAwake();
 });

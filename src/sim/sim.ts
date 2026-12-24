@@ -7,6 +7,10 @@ import type { Act, Ball, GameEvent, GameState, Input, Move, Player } from './typ
 import { think } from './ai';
 
 export const BEST_RELEASE = 0.36;
+/** Let go of the button before this and it was only a pump fake. The feet leave the floor here too. */
+export const TAP = 0.16;
+/** A dunk this late that leaves you ahead breaks the backboard and wins the game. */
+export const FINISHER = 10;
 const PERFECT = 0.05;
 const GRAVITY = 14;
 const BALL_R = 0.17;
@@ -51,7 +55,7 @@ export function newMatch(o: MatchOptions): GameState {
     }
   const s: GameState = {
     tick: 0, seed: o.seed | 0, size: o.size, level: o.level, calm: (o.seconds ?? MATCH_SECONDS) + 1 - (o.gentle ?? 0), human: o.human, ctl: [0, o.size],
-    prev: [{ a: false, b: false }, { a: false, b: false }], phase: 'tip', phaseT: 0, next: 0,
+    prev: [{ a: false, b: false }, { a: false, b: false }], phase: 'tip', phaseT: 0, rest: 0, next: 0, how: '', broken: -1,
     clock: o.seconds ?? MATCH_SECONDS, shotClock: SHOT_CLOCK, poss: -1, ot: 0, score: [0, 0], players,
     ball: { mode: 'loose', holder: -1, last: -1, target: -1, x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, t: 0, dur: 0, made: false, pts: 0, gold: false, big: 0, tried: 0 },
     pickup: null, pickupT: 7, events: [],
@@ -86,6 +90,7 @@ function setAct(p: Player, act: Act, dur = 0) {
 
 /** Slow the clock down for the top of a big dunk. Applied by whoever drives the simulation. */
 export function timeScale(s: GameState): number {
+  if (s.broken >= 0 && s.phase === 'scored') return s.phaseT < 0.45 ? 0.3 : 1;
   for (const p of s.players)
     if (p.act === 'dunk' && p.actDur > 0.95) {
       const t = p.actT / p.actDur;
@@ -193,11 +198,17 @@ function addScore(s: GameState, p: Player, pts: number, how: string) {
   p.pts += total;
   if (b.gold) { if (p.power === 'gold') p.power = null; b.gold = false; }
   p.streak++;
-  emit(s, { k: 'score', p: p.id, n: total, x: hoopX(p.team), z: 0, s: how });
+  emit(s, { k: 'score', p: p.id, n: total, x: hoopX(p.team), z: 0, s: how, big: how === 'dunk' && p.actDur > 0.72 });
+  s.how = how;
+  if (how === 'dunk' && s.clock <= FINISHER && s.score[p.team] > s.score[1 - p.team]) {
+    s.broken = p.team;
+    emit(s, { k: 'shatter', p: p.id, x: hoopX(p.team), z: 0 });
+  }
   if (p.streak === 2) emit(s, { k: 'warm', p: p.id });
   if (p.streak >= 3 && p.fire <= 0) { p.fire = 20; emit(s, { k: 'fire', p: p.id }); }
   s.phase = 'scored';
   s.phaseT = 0;
+  s.rest = s.broken >= 0 ? 3.4 : how === 'dunk' ? 2 : 1.1; // only dunks get the full celebration
   s.next = 1 - p.team;
 }
 
@@ -309,10 +320,8 @@ function press(s: GameState, p: Player, i: Input, aDown: boolean, bDown: boolean
       if (canDunk(p, i.t)) startDunk(s, p, d);
       else {
         setAct(p, 'shoot');
-        p.vy = 5.1;
         p.vx *= 0.35; p.vz *= 0.35;
         p.face = Math.atan2(hx - p.x, -p.z);
-        emit(s, { k: 'jump', p: p.id });
       }
     } else {
       setAct(p, 'jump');
@@ -461,11 +470,31 @@ function movePlayer(s: GameState, p: Player, i: Input) {
       break;
     case 'shoot':
       accel = 1.5;
-      if (has && ((!i.a && p.actT > 0.1) || p.actT > 0.66)) {
+      if (has && !i.a && p.y <= 0 && p.actT < TAP + 0.03) {
+        setAct(p, 'fake', 0.3);
+        emit(s, { k: 'fake', p: p.id });
+        break;
+      }
+      if (has && !p.used && p.y <= 0 && p.vy <= 0 && p.actT >= TAP) {
+        p.vy = 4.6;
+        emit(s, { k: 'jump', p: p.id });
+      }
+      if (has && (!i.a || p.actT > 0.66)) {
         // Trust a remote phone's timing only within a plausible network delay.
         const seen = i.a || i.rel === undefined ? p.actT : clamp(i.rel, p.actT - 0.35, p.actT);
         releaseShot(s, p, seen);
       }
+      break;
+    case 'fake':
+      accel = 6;
+      if (p.actT < p.actDur) break;
+      setAct(p, 'run');
+      p.edge = 0.45;
+      for (const q of s.players)
+        if (has && q.team !== p.team && q.act === 'jump' && q.y > 0.1 && dist(p, q) < 2.6) {
+          p.edge = 0.9;
+          emit(s, { k: 'bit', p: p.id, x: q.x, z: q.z });
+        }
       break;
     case 'jump': accel = 1.2; tx = p.vx; tz = p.vz; tryBlock(s, p); break;
     case 'dunk': return dunkStep(s, p);
@@ -554,7 +583,7 @@ function moveBall(s: GameState) {
   if (b.mode === 'held') {
     const p = s.players[b.holder], sc = playerScale(p);
     const rx = Math.cos(p.face), rz = -Math.sin(p.face);
-    if (p.act === 'shoot' || p.act === 'dunk') { b.x = p.x; b.z = p.z; b.y = p.y + REACH * sc; return; }
+    if (p.act === 'shoot' || p.act === 'fake' || p.act === 'dunk') { b.x = p.x; b.z = p.z; b.y = p.y + REACH * sc; return; }
     // A crossover or hesitation carries the ball low to the other hand.
     const swap = p.act === 'cross' || p.act === 'hesi';
     const k = swap ? Math.min(1, p.actT / p.actDur) : 1;
@@ -660,7 +689,7 @@ function pickups(s: GameState) {
     emit(s, { k: 'power', p: p.id, s: pk.kind, x: pk.x, z: pk.z });
     if (pk.kind === 'freeze') {
       for (const q of s.players) if (q.team !== p.team && q.act !== 'dunk' && q.act !== 'hang') {
-        if (s.ball.holder === q.id && q.act === 'shoot') dropBall(s, 0, 2, 0);
+        if (s.ball.holder === q.id && (q.act === 'shoot' || q.act === 'fake')) dropBall(s, 0, 2, 0);
         setAct(q, 'frozen', 2.4);
       }
       emit(s, { k: 'freeze', p: p.id });
@@ -676,9 +705,13 @@ function pickups(s: GameState) {
   if (pk.t <= 0) { s.pickup = null; s.pickupT = 6 + rand(s) * 5; }
 }
 
+/** After a dunk the dunker gets a moment to show off, and after a winning one the rest of the game. */
+const celebrating = (s: GameState, p: Player) => s.how === 'dunk' && p.id === s.ball.last && (s.phaseT < 1.5 || s.broken >= 0);
+
 /** After a basket everyone jogs into place while the crowd goes wild. */
 function resetInput(s: GameState, p: Player): Input {
   const back = p.team !== s.next;
+  if (s.broken >= 0 || celebrating(s, p)) return { mx: 0, mz: 0, t: false, a: false, b: false };
   const side = -Math.sign(hoopX(s.next)); // the end where the basket was just made
   const tx = back ? side * (1.5 - p.slot) : p.slot === 0 ? side * 8.6 : side * 5;
   const tz = p.slot === 0 ? 0 : p.slot === 1 ? -3 : 3;
@@ -706,7 +739,10 @@ export function step(s: GameState, inputs: [Input | null, Input | null]) {
   for (const p of s.players) {
     let i: Input, aDown = false, bDown = false;
     const human = s.human[p.team] && s.ctl[p.team] === p.id;
-    if (s.phase === 'scored') i = resetInput(s, p);
+    if (s.phase === 'scored') {
+      i = resetInput(s, p);
+      if (p.act === 'run' && celebrating(s, p)) p.face = turn(p.face, 0, 9 * DT); // to the camera
+    }
     else if (human) {
       i = inputs[p.team] ?? { mx: 0, mz: 0, t: false, a: false, b: false };
       const pr = s.prev[p.team];
@@ -727,6 +763,7 @@ export function step(s: GameState, inputs: [Input | null, Input | null]) {
     p.pa = i.a;
     p.pb = i.b;
     if (p.act === 'run' && p.y <= 0 && (aDown || bDown)) { p.bufA = p.bufB = 0; press(s, p, i, aDown, bDown); }
+    else if (p.act === 'fake' && b.holder === p.id && p.actT > 0.1 && (aDown || bDown)) { p.bufA = p.bufB = 0; press(s, p, i, aDown, bDown); }
     else if (isMove(p.act) && b.holder === p.id) {
       // Shooting out of a move: the press is remembered until the feet are set.
       p.used ||= aDown;
@@ -739,8 +776,8 @@ export function step(s: GameState, inputs: [Input | null, Input | null]) {
   if (s.phase === 'live') pickups(s);
 
   if (s.phase === 'scored') {
-    if (s.phaseT > 1.7) {
-      if (s.clock <= 0) return finish(s);
+    if (s.phaseT > s.rest) {
+      if (s.clock <= 0 || s.broken >= 0) return finish(s);
       s.phase = 'live';
       s.poss = -1;
       const p = s.players[nearestTo(s, s.next, { x: -hoopX(s.next), z: 0 })];

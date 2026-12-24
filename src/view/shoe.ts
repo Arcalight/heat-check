@@ -44,9 +44,10 @@ function laces(top: number) {
 /** A padded collar around the ankle and the tongue standing up in front of it. */
 function collar(top: number) {
   const ring = new THREE.TorusGeometry(0.1, 0.022, 8, 22).rotateX(Math.PI / 2).scale(0.92, 1, 1.12).translate(0, DECK + top - 0.012, -0.015);
-  const tongue = new THREE.CapsuleGeometry(0.045, 0.06, 4, 10).scale(1, 1, 0.4).rotateX(0.35).translate(0, DECK + top + 0.02, 0.105);
+  const tongue = new THREE.CapsuleGeometry(0.042, 0.05, 4, 12).rotateZ(Math.PI / 2).scale(1, 1, 0.42).rotateX(0.35).translate(0, DECK + top + 0.012, 0.1);
   return mergeGeometries([ring, tongue]);
 }
+const HOLE = new THREE.CircleGeometry(0.1, 24).rotateX(-Math.PI / 2).scale(0.92, 1, 1.12).translate(0, 0, -0.015);
 const SOLE = soleShape();
 const parts = TOPS.map((t) => ({ upper: upper(t), laces: laces(t), collar: collar(t) }));
 
@@ -55,22 +56,24 @@ export class ShoeKit {
   private made: THREE.Material[] = [];
   private map: THREE.Texture;
   private skin: THREE.Material;
-  constructor(private look: Shoe, private outline = true) {
+  /** Up close, on the design screen, everything is dimmed below the point where it would bloom. */
+  constructor(private look: Shoe, private inGame = true) {
     this.map = canvasTexture(512, 512, (g) => paintShoe(g, 512, 512, look));
-    this.skin = painted(this.map);
+    this.skin = painted(this.map, inGame ? 1 : 0.78);
     this.made.push(this.skin);
   }
   /** One shoe, placed to hang from a shin. */
   shoe() {
     const l = this.look, p = parts[l.shape], g = new THREE.Group();
     const color = (i: number, gain: number) => { const m = glow(PALETTE[i].hex, gain); this.made.push(m); return m; };
-    const body = inked(p.upper, 0xffffff, this.outline);
+    const body = inked(p.upper, 0xffffff, this.inGame);
     body.material = this.skin;
-    const lace = new THREE.Mesh(p.laces, color(l.laces, 0.95)), pad = new THREE.Mesh(p.collar, color(l.accent, 0.62));
+    const lace = new THREE.Mesh(p.laces, color(l.laces, this.inGame ? 0.95 : 0.72)), pad = new THREE.Mesh(p.collar, color(l.accent, 0.62));
     // The sole lights up, which is what makes a shoe readable from across the court.
-    const sole = new THREE.Mesh(SOLE, color(l.sole, l.sole === 1 ? 1 : 1.25));
+    const sole = new THREE.Mesh(SOLE, color(l.sole, !this.inGame ? 0.78 : l.sole === 1 ? 1 : 1.25));
     lace.layers.set(NO_MIRROR); pad.layers.set(NO_MIRROR);
     g.add(body, sole, lace, pad);
+    if (!this.inGame) { const hole = new THREE.Mesh(HOLE, color(1, 0.35)); hole.position.y = DECK + TOPS[l.shape] + 0.004; g.add(hole); }
     return g;
   }
   dispose() { this.map.dispose(); this.made.forEach((m) => m.dispose()); }
@@ -83,8 +86,8 @@ export class BallKit {
   private body: THREE.Mesh;
   private seams: THREE.Mesh[] = [];
   look: BallLook | null = null;
-  constructor(outline = true) {
-    this.body = inked(new THREE.SphereGeometry(0.17, 28, 20), 0xffffff, outline);
+  constructor(private inGame = true) {
+    this.body = inked(new THREE.SphereGeometry(0.17, 28, 20), 0xffffff, inGame);
     this.root.add(this.body);
     const t = new THREE.TorusGeometry(0.17, 0.008, 6, 32);
     for (const r of [[0, 0, 0], [Math.PI / 2, 0, 0], [0, Math.PI / 2, 0]]) {
@@ -102,7 +105,7 @@ export class BallKit {
     if (!s) {
       const map = canvasTexture(512, 256, (g) => paintBall(g, 512, 256, look));
       map.wrapS = THREE.RepeatWrapping;
-      s = { map, skin: painted(map), seam: glow(look === CLASSIC_BALL ? 0x3a1206 : PALETTE[look.lines].hex) };
+      s = { map, skin: painted(map, this.inGame ? 1 : 0.78), seam: glow(look === CLASSIC_BALL ? 0x3a1206 : PALETTE[look.lines].hex, this.inGame ? 1 : 0.78) };
       this.skins.set(look, s);
     }
     this.body.material = s.skin;

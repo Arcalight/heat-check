@@ -21,7 +21,7 @@ export function toon(color: number): THREE.ShaderMaterial {
   return m;
 }
 /** A design in its full colours. Unlike a character's own colours it doesn't sink into the night. */
-export const painted = (map: THREE.Texture) => shaded(new THREE.Color(0xffffff), map);
+export const painted = (map: THREE.Texture, bright = 1) => shaded(new THREE.Color(bright, bright, bright), map);
 
 function shaded(base: THREE.Color, map: THREE.Texture | null): THREE.ShaderMaterial {
   const t = theme, prop = team < 0;

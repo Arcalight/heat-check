@@ -110,6 +110,36 @@ describe('controls', () => {
     expect(s.players[0].act).toBe('stepback');
   });
 
+  it('a tap of the shoot button is a pump fake on the ground, and holding it shoots', () => {
+    const s = withBall(1);
+    Object.assign(s.players[0], { x: 2, z: 0 });
+    for (let i = 0; i < 5; i++) step(s, [inp({ a: true }), null]);
+    step(s, [noInput(), null]);
+    expect(s.players[0].act).toBe('fake');
+    let high = 0;
+    for (let i = 0; i < 30; i++) { step(s, [noInput(), null]); high = Math.max(high, s.players[0].y); }
+    expect(high).toBe(0);
+    expect(s.players[0].act).toBe('run');
+    expect(s.ball.holder).toBe(0);
+    for (let i = 0; i < 20; i++) step(s, [inp({ a: true }), null]);
+    expect(s.players[0].y).toBeGreaterThan(0.3);
+    step(s, [noInput(), null]);
+    expect(s.ball.mode).toBe('shot');
+  });
+
+  it('a late dunk for the lead breaks the backboard and ends the game, an early or losing one does not', () => {
+    for (const [clock, behind, want] of [[6, 1, true], [40, 1, false], [6, 9, false]] as const) {
+      const s = withBall(1);
+      s.clock = clock; s.score = [0, behind];
+      Object.assign(s.players[0], { x: 5, z: 0 });
+      for (let i = 0; i < 20; i++) step(s, [inp({ mx: 1, t: true }), null]);
+      const seen: string[] = [];
+      for (let i = 0; i < 300; i++) { step(s, [inp({ mx: 1, t: true, a: i === 0 }), null]); seen.push(...s.events.map((e) => e.k)); }
+      expect(seen.includes('shatter')).toBe(want);
+      if (want) expect(s.phase).toBe('over');
+    }
+  });
+
   it('a shot pressed during a dribble move comes right after it', () => {
     const s = withBall(1);
     step(s, [inp({ b: true, mx: -1 }), null]);

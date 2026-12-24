@@ -88,6 +88,11 @@ export class Hoop {
   private swish = 0;
   private stretch = 0;
   private ring!: THREE.Mesh;
+  private board!: THREE.Mesh;
+  private beam!: THREE.Mesh;
+  private glass: { mesh: THREE.Mesh; bits: { at: THREE.Vector3; v: THREE.Vector3; spin: THREE.Vector3; turn: THREE.Euler; tri: THREE.Vector3[] }[] } | null = null;
+  private gone = -1; // seconds since the backboard broke
+  slow = 1;
 
   constructor(private side: number) {
     const s = side, g = this.group, own = TEAM_COLORS[s > 0 ? 0 : 1];
@@ -117,6 +122,8 @@ export class Hoop {
     const neck = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.14), glow(hot, 1.2));
     neck.position.x = s * 0.35;
     this.ring = ring;
+    this.board = board;
+    this.beam = beam;
     const pts: number[] = [], N = 10, rows = 4;
     const at = (i: number, r: number) => {
       const a = ((i + r * 0.5) / N) * Math.PI * 2, rad = 0.28 - r * 0.035;
@@ -130,12 +137,69 @@ export class Hoop {
     this.rim.position.set(s * HOOP_X, RIM_Y, 0);
     g.add(this.rim);
   }
+  /** Break the backboard, or put up a new one. */
+  set broken(on: boolean) {
+    if (on === this.gone >= 0) return;
+    this.gone = on ? 0 : -1;
+    this.board.visible = !on;
+    this.beam.rotation.z = 0;
+    this.rim.position.y = RIM_Y;
+    this.rim.rotation.set(0, 0, 0);
+    if (this.glass) { this.group.remove(this.glass.mesh); this.glass.mesh.geometry.dispose(); this.glass = null; }
+    if (on) this.shatter();
+  }
+  private shatter() {
+    const s = this.side, NX = 9, NY = 6, r = Math.random, bits = [], own = new THREE.Color(TEAM_COLORS[s > 0 ? 0 : 1]);
+    // Jittered corners, so the pieces look broken rather than cut.
+    const corner = Array.from({ length: (NX + 1) * (NY + 1) }, (_, n) => {
+      const i = n % (NX + 1), j = Math.floor(n / (NX + 1)), inX = i > 0 && i < NX, inY = j > 0 && j < NY;
+      return new THREE.Vector3(0, ((j + (inY ? r() - 0.5 : 0) * 0.8) / NY - 0.5) * 1.3, ((i + (inX ? r() - 0.5 : 0) * 0.8) / NX - 0.5) * 2);
+    });
+    const col: number[] = [], c = new THREE.Color();
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+      const a = j * (NX + 1) + i, q = [a, a + 1, a + NX + 1, a + NX + 2];
+      for (const t of [[q[0], q[1], q[2]], [q[1], q[3], q[2]]]) {
+        const p = t.map((k) => corner[k]), mid = new THREE.Vector3().add(p[0]).add(p[1]).add(p[2]).divideScalar(3);
+        const push = 1.2 + 2.6 * Math.exp(-mid.length() * 1.4) + r();
+        bits.push({
+          at: new THREE.Vector3(s * (HOOP_X + 0.4), RIM_Y + 0.42 + mid.y, mid.z), tri: p.map((k) => k.clone().sub(mid)), turn: new THREE.Euler(),
+          v: new THREE.Vector3(-s * push * (0.5 + r()), mid.y * 2.6 + r() * 2.4, mid.z * 2.6 + (r() - 0.5) * 1.6), spin: new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(16),
+        });
+        const edge = i === 0 || j === 0 || i === NX - 1 || j === NY - 1;
+        c.copy(edge ? own : new THREE.Color(0xc4d2ff)).multiplyScalar(0.8 + r() * 0.7);
+        for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
+      }
+    }
+    const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(bits.length * 9), 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.75, depthWrite: false }));
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
+    this.glass = { mesh, bits };
+  }
+  private fall(dt: number) {
+    this.gone += dt;
+    const g = this.gone, pos = this.glass!.mesh.geometry.attributes.position as THREE.BufferAttribute, v = new THREE.Vector3();
+    this.glass!.bits.forEach((b, n) => {
+      b.v.y -= 9.5 * dt;
+      b.at.addScaledVector(b.v, dt);
+      if (b.at.y < 0.04) { b.at.y = 0.04; b.v.set(b.v.x * 0.55, b.v.y < -1.5 ? -b.v.y * 0.28 : 0, b.v.z * 0.55); b.spin.multiplyScalar(0.4); if (b.v.y === 0) { b.turn.z = Math.PI / 2; b.turn.x = 0; b.spin.set(0, 0, 0); } }
+      b.turn.x += b.spin.x * dt; b.turn.y += b.spin.y * dt; b.turn.z += b.spin.z * dt;
+      b.tri.forEach((t, k) => { v.copy(t).applyEuler(b.turn).add(b.at); pos.setXYZ(n * 3 + k, v.x, v.y, v.z); });
+    });
+    pos.needsUpdate = true;
+    // The rim hangs on for a moment, then drops and bounces once. The arm that held it sags.
+    const t = Math.max(0, g - 0.35), land = Math.sqrt((2 * (RIM_Y - 0.08)) / 11), after = t - land;
+    this.rim.position.y = t < land ? RIM_Y - 5.5 * t * t : 0.08 + (after < 0.5 ? 4 * 0.35 * (after / 0.5) * (1 - after / 0.5) : 0);
+    this.rim.rotation.z = -this.side * Math.min(1, t / land) * 0.25 * (after > 0.5 ? 0.3 : 1);
+    this.beam.rotation.z = this.side * -0.16 * Math.min(1, g * 2);
+  }
   hit(power: number) { this.shake = Math.max(this.shake, power); }
   /** A giant ball makes the rim stretch to let it through. */
   score(big = false) { this.swish = 1; if (big) this.stretch = 1; }
   update(dt: number, time: number) {
     this.shake *= Math.exp(-3.2 * dt);
-    this.rim.rotation.z = Math.sin(time * 38) * 0.09 * this.shake * this.side;
+    if (this.gone >= 0) this.fall(dt * this.slow);
+    else this.rim.rotation.z = Math.sin(time * 38) * 0.09 * this.shake * this.side;
     this.stretch *= Math.exp(-5 * dt);
     this.ring.scale.set(1 + this.stretch * 0.9, 1, 1 + this.stretch * 0.9);
     this.swish *= Math.exp(-4 * dt);
