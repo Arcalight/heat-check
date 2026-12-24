@@ -138,6 +138,8 @@ export class Guest {
 const num = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
 
 /** Never let a malformed message from the other phone into the simulation. */
+const opt = (v: unknown, lo: number, hi: number) => (typeof v === 'number' ? num(v, lo, hi) : undefined);
+
 export function cleanToHost(d: unknown): ToHost | null {
   if (!d || typeof d !== 'object') return null;
   const m = d as Record<string, unknown>;
@@ -145,7 +147,7 @@ export function cleanToHost(d: unknown): ToHost | null {
   if (m.t === 'again') return { t: 'again' };
   if (m.t === 'in' && m.i && typeof m.i === 'object') {
     const i = m.i as Record<string, unknown>;
-    return { t: 'in', i: { mx: num(i.mx, -1, 1), mz: num(i.mz, -1, 1), t: !!i.t, a: !!i.a, b: !!i.b, rel: typeof i.rel === 'number' ? num(i.rel, 0, 1) : undefined } };
+    return { t: 'in', i: { mx: num(i.mx, -1, 1), mz: num(i.mz, -1, 1), t: !!i.t, a: !!i.a, b: !!i.b, dx: opt(i.dx, -1, 1), dz: opt(i.dz, -1, 1), rel: opt(i.rel, 0, 1) } };
   }
   return null;
 }

@@ -1,6 +1,6 @@
 // One procedurally built, procedurally animated player.
 import * as THREE from 'three';
-import { CHARACTERS, POWERS } from '../sim/data';
+import { CHARACTERS, POWERS, isMove } from '../sim/data';
 import type { Player } from '../sim/types';
 import { glow, inked, lightFor, toon } from './materials';
 import { TEAM_COLORS } from './theme';
@@ -213,7 +213,7 @@ export class Hero {
     let rate = 16, flip = 0, spin = 0, sink = 0;
     const sw = Math.sin(this.phase), run = Math.min(1, speed / 4);
 
-    if (p.act === 'run' || p.act === 'steal' || p.act === 'shove' || p.act === 'spin') {
+    if (p.act === 'run' || p.act === 'steal' || p.act === 'shove' || isMove(p.act)) {
       if (run > 0.15) {
         const a = 0.55 + 0.45 * Math.min(1, speed / 8);
         t.lL = -sw * a - 0.15; t.lR = sw * a - 0.15;
@@ -231,13 +231,40 @@ export class Hero {
       }
       if (hasBall) {
         const h = Math.min(1, Math.max(0, (ballY - 0.17) / 0.85));
-        t.aRx = -0.35 - h * 0.45; t.eR = -0.25 - h * 0.75; t.aRz = -0.22;
-        t.aLx = -0.55; t.aLz = 0.5;
+        const x = -0.35 - h * 0.45, e = -0.25 - h * 0.75;
+        // The other arm guards the ball.
+        if (p.hand > 0) { t.aRx = x; t.eR = e; t.aRz = -0.22; t.aLx = -0.55; t.aLz = 0.5; }
+        else { t.aLx = x; t.eL = e; t.aLz = 0.22; t.aRx = -0.55; t.aRz = -0.5; }
         t.lean += 0.12; t.y -= 0.06;
       } else if (run <= 0.15 && !cheer) { t.aLz = 0.55; t.aRz = -0.55; t.aLx = t.aRx = -0.5; t.y -= 0.08; t.lL = t.lR = -0.42; t.kL = t.kR = 0.75; }
     }
     switch (p.act) {
       case 'spin': spin = Math.min(1, p.actT / (p.actDur || 1)) * Math.PI * 2; t.aLz = 0.9; t.y = -0.1; break;
+      case 'cross': {
+        const lat = Math.sign(p.vx * Math.cos(p.face) - p.vz * Math.sin(p.face)) || 1;
+        t.y = -0.24; t.lean = 0.42; t.roll = -lat * 0.42; t.twist = -p.hand * 0.5;
+        t.lL = lat > 0 ? -0.9 : 0.35; t.lR = lat > 0 ? 0.35 : -0.9; t.kL = t.kR = 0.95;
+        t.aLx = t.aRx = -0.6; t.eL = t.eR = -0.5; rate = 34;
+        break;
+      }
+      case 'stepback': {
+        const k = Math.min(1, p.actT / (p.actDur || 1));
+        t.y = Math.sin(k * Math.PI) * 0.22 - 0.06; t.lean = -0.22; t.nod = 0.1;
+        t.lL = -0.95; t.kL = 0.5; t.lR = 0.3; t.kR = 0.75; rate = 34;
+        break;
+      }
+      case 'hesi':
+        t.y = -0.2; t.lean = 0.02; t.nod = -0.2; t.twist = p.hand * 0.35;
+        t.lL = -0.95; t.kL = 1.0; t.lR = 0.5; t.kR = 0.75;
+        t.aLx = t.aRx = -0.35; t.eL = t.eR = -0.4; rate = 32;
+        break;
+      case 'stumble': {
+        const w = Math.sin(p.actT * 22), k = p.actT / (p.actDur || 1);
+        t.y = -0.32 * Math.sin(Math.min(1, k * 1.3) * Math.PI); t.lean = -0.35; t.roll = w * 0.4; t.twist = -w * 0.5;
+        t.aLx = -1.4 + w; t.aRx = -1.4 - w; t.aLz = 1.3; t.aRz = -1.3; t.eL = t.eR = -0.2;
+        t.lL = -1.0 + w * 0.5; t.lR = 0.1 - w * 0.5; t.kL = 1.1; t.kR = 1.2; rate = 30;
+        break;
+      }
       case 'steal': t.aRx = -1.5; t.eR = -0.05; t.lean = 0.5; t.twist = 0.5; rate = 30; break;
       case 'shove': t.aLx = t.aRx = -1.55; t.eL = t.eR = p.actT > 0.07 ? -0.05 : -1.4; t.lean = 0.42; rate = 34; break;
       case 'shoot':

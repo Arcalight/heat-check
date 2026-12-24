@@ -91,6 +91,47 @@ describe('controls', () => {
     expect(s.ball.holder).toBe(to);
   });
 
+  it('the stick picks the dribble move, and the ball changes hands', () => {
+    for (const [mx, mz, want] of [[1, 0, 'spin'], [-1, 0, 'stepback'], [0, 1, 'cross'], [0, -1, 'cross'], [0, 0, 'hesi']] as const) {
+      const s = withBall(1);
+      step(s, [inp({ b: true, mx, mz }), null]);
+      expect(s.players[0].act).toBe(want);
+      expect(s.players[0].hand).toBe(want === 'cross' || want === 'hesi' ? -1 : 1);
+    }
+  });
+
+  it('a swipe beats the stick, and one made early waits for the last move', () => {
+    const s = withBall(1);
+    step(s, [inp({ mx: 1, b: true, dx: 0, dz: 1 }), null]);
+    expect(s.players[0].act).toBe('cross');
+    for (let i = 0; i < 18; i++) step(s, [inp({ mx: 1 }), null]);
+    expect(s.players[0].x).toBeGreaterThan(-1.4); // kept running while cutting across
+    for (let i = 0; i < 8; i++) step(s, [inp({ mx: 1, b: true, dx: -1, dz: 0 }), null]);
+    expect(s.players[0].act).toBe('stepback');
+  });
+
+  it('a shot pressed during a dribble move comes right after it', () => {
+    const s = withBall(1);
+    step(s, [inp({ b: true, mx: -1 }), null]);
+    step(s, [inp({ a: true }), null]);
+    expect(s.players[0].act).toBe('stepback');
+    for (let i = 0; i < 18; i++) step(s, [inp({ a: true }), null]);
+    expect(s.players[0].act).toBe('shoot');
+  });
+
+  it('a move on a reaching defender breaks ankles most of the time, and never from far away', () => {
+    let near = 0, far = 0;
+    for (let seed = 0; seed < 40; seed++) for (const gap of [1.2, 5]) {
+      const s = withBall(1);
+      s.seed = seed * 999;
+      Object.assign(s.players[1], { x: s.players[0].x + gap, z: 0, act: 'steal', actDur: 0.28, used: true });
+      step(s, [inp({ b: true, mz: 1 }), null]);
+      if (s.events.some((e) => e.k === 'ankles')) { if (gap < 2) near++; else far++; }
+    }
+    expect(near).toBeGreaterThan(20);
+    expect(far).toBe(0);
+  });
+
   it('the pass button is a spin move in 1v1', () => {
     const s = withBall(1);
     step(s, [inp({ b: true, mx: 1 }), null]);

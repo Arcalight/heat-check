@@ -75,6 +75,7 @@ table { border-spacing: 14px 3px; font-size: 15px; } th { font-weight: 600; } td
 #me i { display: block; height: 8px; border-radius: 4px; border: 2px solid var(--night); background: linear-gradient(90deg, #fff calc(var(--v, 1) * 100%), #2b3a86 0); }
 #me #meter { height: 13px; margin-bottom: 3px; background: linear-gradient(90deg, #2b3a86 47%, #8dff7a 47% 62%, #2b3a86 62%); visibility: hidden; position: relative; margin-top: 4px; } #meter u { position: absolute; top: -4px; bottom: -4px; width: 4px; background: #fff; box-shadow: 0 0 0 2px var(--night); left: calc(var(--v) * 100%); margin-left: -2px; }
 #zone { pointer-events: auto; position: absolute; left: 0; top: 60px; bottom: 0; width: 52%; touch-action: none; }
+#pad { pointer-events: auto; position: absolute; right: 0; top: 60px; bottom: 0; width: 48%; touch-action: none; }
 #stick { position: absolute; left: calc(98px + var(--l)); top: calc(100% - 104px - var(--b)); width: 0; height: 0; }
 #stick span { position: absolute; left: -66px; width: 132px; top: 38px; text-align: center; font: var(--display); font-size: 18px; } #stick.on span { display: none; }
 #stick::before { content: ''; position: absolute; left: -66px; top: -66px; width: 132px; height: 132px; border-radius: 50%; background: rgba(5, 8, 23, .4); border: 2px solid rgba(255, 255, 255, .5); }
@@ -83,6 +84,11 @@ table { border-spacing: 14px 3px; font-size: 15px; } th { font-weight: 600; } td
 .act { pointer-events: auto; position: absolute; border-radius: 50%; font: var(--display); font-size: 23px; color: #fff; background: rgba(5, 8, 23, .55); border: 3px solid #fff; touch-action: none; }
 #btna { width: 116px; height: 116px; right: calc(22px + var(--r)); bottom: calc(24px + var(--b)); font-size: 30px; }
 #btnb { width: 88px; height: 88px; right: calc(148px + var(--r)); bottom: calc(14px + var(--b)); border-color: var(--soft); }
+#btnb i { position: absolute; border: 7px solid transparent; visibility: hidden; } #btnb.dribble i { visibility: visible; }
+#btnb .up { left: calc(50% - 7px); top: 1px; border-bottom-color: currentColor; } #btnb .down { left: calc(50% - 7px); bottom: 1px; border-top-color: currentColor; }
+#btnb .left { top: calc(50% - 7px); left: -2px; border-right-color: currentColor; } #btnb .right { top: calc(50% - 7px); right: -2px; border-left-color: currentColor; }
+#btnb.dribble { border-color: var(--cyan); font-size: 20px; }
+#btnb[data-dir=up] .up { border-bottom-color: var(--amber); } #btnb[data-dir=down] .down { border-top-color: var(--amber); } #btnb[data-dir=left] .left { border-right-color: var(--amber); } #btnb[data-dir=right] .right { border-left-color: var(--amber); }
 .act.down { transform: scale(.93); background: #fff; color: var(--night); }
 #btna.dunk:not(.down) { background: var(--amber); border-color: var(--amber); color: var(--night); }
 #hint, #lag { position: absolute; left: 50%; transform: translateX(-50%); background: var(--glass); padding: 9px 16px; border-radius: 10px; font-weight: 600; font-size: 15px; white-space: nowrap; }
@@ -92,7 +98,7 @@ table { border-spacing: 14px 3px; font-size: 15px; } th { font-weight: 600; } td
   #home { flex-direction: column; justify-content: flex-end; gap: 14px; padding-left: 20px; padding-right: 20px; }
   h1 { left: 0; right: 0; text-align: center; font-size: 37px; } h1 span { display: inline; }
   .who { width: 100%; align-self: auto; } .menu { width: 100%; max-width: 420px; }
-  #hud { top: calc(62px + var(--t)); } #zone { top: 120px; }
+  #hud { top: calc(62px + var(--t)); } #zone, #pad { top: 120px; }
   .side span { max-width: 84px; }
   #btna { bottom: calc(96px + var(--b)); right: 18px; } #btnb { bottom: calc(24px + var(--b)); right: 118px; }
   #hint { left: 6%; max-width: none; top: calc(114px + var(--t)); bottom: auto; white-space: normal; width: 88%; text-align: center; }

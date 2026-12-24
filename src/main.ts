@@ -4,9 +4,9 @@ import '@fontsource/rubik/latin-500.css';
 import '@fontsource/rubik/latin-600.css';
 import './style.css';
 import qrcode from 'qrcode-generator';
-import { CHARACTERS, DT, LEVELS, POWERS, hoopX, type PowerId } from './sim/data';
+import { CHARACTERS, DT, LEVELS, MOVES, POWERS, hoopX, type PowerId } from './sim/data';
 import { dunkRange, newMatch, step, timeScale } from './sim/sim';
-import { noInput, type GameEvent, type GameState, type Input } from './sim/types';
+import { noInput, type GameEvent, type GameState, type Input, type Move } from './sim/types';
 import { View } from './view/view';
 import { TEAM_COLORS } from './view/theme';
 import { Controls } from './input';
@@ -24,7 +24,7 @@ await document.fonts.load('800 20px Unbounded').catch(() => {});
 let view: View;
 try { view = new View($<HTMLCanvasElement>('view')); }
 catch (e) { document.body.textContent = 'Heat Check needs 3D graphics (WebGL), which this browser has turned off.'; throw e; }
-const controls = new Controls($('zone'), $('btna'), $('btnb'));
+const controls = new Controls($('zone'), $('btna'), $('btnb'), $('pad'));
 
 let screen: Screen = 'home';
 let mode: Mode = 'none';
@@ -118,16 +118,19 @@ function begin(m: Mode) {
   $('n1').textContent = m === 'guest' ? profile.name : rival.name;
   $('hint').textContent = '';
   show('game');
-  if (profile.wins + profile.losses === 0) teach();
+  if (profile.wins + profile.losses === 0 || !localStorage.getItem('hc-moves')) teach();
   void (navigator as Navigator & { wakeLock?: { request(k: string): Promise<unknown> } }).wakeLock?.request('screen').catch(() => {});
 }
 let lessons = 0;
 function teach() {
   clearInterval(lessons);
+  const fresh = profile.wins + profile.losses === 0;
+  localStorage.setItem('hc-moves', '1');
   const touch = matchMedia('(pointer: coarse)').matches;
   const tips = touch
-    ? ['Drag on the left to move. Drag further for turbo.', 'Hold the big button to shoot. Let go at the top.', 'Shoot on the run with turbo to dunk.']
-    : ['Arrow keys to move, Shift for turbo.', 'Hold Space to shoot. Let go at the top.', 'J steals or spins. Shoot on the run with Shift to dunk.'];
+    ? ['Drag on the left to move. Drag further for turbo.', 'Hold the big button to shoot. Let go at the top.', 'Shoot on the run with turbo to dunk.', 'With the ball, swipe your right thumb to dribble. Each way is a different move.']
+    : ['Arrow keys to move, Shift for turbo.', 'Hold Space to shoot. Let go at the top.', 'J steals. Shoot on the run with Shift to dunk.', 'With the ball, J does a dribble move. The arrows pick which.'];
+  if (!fresh) tips.splice(0, tips.length - 1); // has played before dribble moves existed
   const next = () => { $('hint').textContent = tips.shift() ?? ''; if (!$('hint').textContent) clearInterval(lessons); };
   next();
   lessons = window.setInterval(next, 6000);
@@ -260,6 +263,7 @@ const LINES = {
   shove: ['Flattened!', 'Move!'],
 };
 let quietUntil = 0;
+let moved = '', movedUntil = 0;
 function call(text: string, sub = '', color = '#ffffff', weight = 1) {
   const now = performance.now();
   if (weight < 2 && now < quietUntil) return;
@@ -285,6 +289,8 @@ function onEvent(e: GameEvent, s: GameState) {
     case 'score': call(any(LINES[e.s as 'dunk' | 'three' | 'two']), `+${e.n} ${nameOf(e.p!)}`, hex(TEAM_COLORS[e.p!])); if (e.s === 'dunk') navigator.vibrate?.(60); break;
     case 'block': call(any(LINES.block)); navigator.vibrate?.(30); break;
     case 'steal': call(any(LINES.steal)); break;
+    case 'move': if (mine) { moved = MOVES[e.s as Move].name; movedUntil = performance.now() + 650; } break; // the button names it
+    case 'ankles': call('Ankles!', mine ? '' : `${nameOf(e.p!)} shook you`); navigator.vibrate?.(30); break;
     case 'shove': call(any(LINES.shove)); navigator.vibrate?.(40); break;
     case 'power': { const p = POWERS[e.s as PowerId]; call(p.name, mine ? p.blurb : `${nameOf(e.p!)} got it`, hex(p.color), 2); break; }
     case 'warm': setTimeout(() => call('Heating up', `${nameOf(e.p!)}: one more to catch fire`, '#ffa04a', 2), 900); break;
@@ -307,7 +313,9 @@ function hud(s: GameState) {
   const p = s.players[me()], has = s.ball.mode === 'held' && s.ball.holder === p.id;
   const d = Math.hypot(hoopX(p.team) - p.x, p.z), dunk = has && d < dunkRange(p, true);
   text('btna', has ? (dunk ? 'Dunk' : 'Shoot') : 'Jump');
-  text('btnb', has ? 'Spin' : 'Steal');
+  text('blabel', !has ? 'Steal' : performance.now() < movedUntil ? moved : 'Dribble');
+  $('btnb').classList.toggle('dribble', has);
+  controls.dribbling = has;
   $('btna').classList.toggle('dunk', dunk);
   const pw = $('power');
   pw.hidden = !p.power;

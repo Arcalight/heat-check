@@ -268,7 +268,8 @@ export class View {
       case 'block': this.shake = 0.6; fx.burst(p!.x, p!.y + 2.4, p!.z, 26, [0xffffff, 0x7be7ff], 7); break;
       case 'steal': fx.burst(p!.x, 1, p!.z, 14, [0xffffff, 0xffc53d], 4, { life: 0.4 }); break;
       case 'shove': this.shake = Math.max(this.shake, 0.4); fx.burst(e.x!, 1.1, e.z!, 18, [0xffffff, 0xffc53d, 0xff6a2b], 6, { life: 0.45 }); break;
-      case 'spin': fx.burst(p!.x, 0.1, p!.z, 12, [0xfff3dc], 3, { life: 0.4 }); break;
+      case 'move': fx.burst(p!.x, 0.1, p!.z, 12, [0xfff3dc, TEAM_COLORS[p!.team]], 3, { life: 0.4 }); break;
+      case 'ankles': fx.ring(e.x!, 0.05, e.z!, 0xffffff, 2.2); fx.burst(e.x!, 0.2, e.z!, 22, [0xffffff, 0xffc53d], 4, { life: 0.5 }); this.world.excite = Math.min(1.6, this.world.excite + 0.8); break;
       case 'spawn': fx.burst(e.x!, 0.8, e.z!, 24, [POWERS[e.s as PowerId].color, 0xffffff], 5, { life: 0.6 }); break;
       case 'power': fx.ring(e.x!, 0.05, e.z!, POWERS[e.s as PowerId].color, 3); fx.burst(e.x!, 1, e.z!, 40, [POWERS[e.s as PowerId].color, 0xffffff], 7); break;
       case 'freeze': for (const q of s.players) if (q.act === 'frozen') fx.burst(q.x, 1.2, q.z, 34, [0xffffff, 0x9bebff], 5); this.shake = 0.4; break;
