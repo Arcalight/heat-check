@@ -45,6 +45,13 @@ input::placeholder { color: var(--soft); }
 .seg button[aria-pressed=true] { background: var(--cyan); color: var(--night); }
 #codebtn { padding: 10px; margin: -6px 0; min-height: 44px; text-shadow: 0 1px 4px var(--night); }
 
+/* Sound on or off: on the menu and the pause screen. */
+.speaker { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 13px 0 10px; border-radius: 10px; background: var(--glass); border: 2px solid var(--line); font-weight: 600; font-size: 14px; }
+.row { display: flex; align-items: center; gap: 18px; }
+.speaker svg { width: 24px; fill: currentColor; } .speaker .waves, .speaker .cross { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.speaker.off { color: var(--soft); } .speaker.off .waves, .speaker:not(.off) .cross { display: none; }
+#sound { position: absolute; z-index: 1; top: calc(10px + var(--t)); right: calc(14px + var(--r)); }
+
 /* Panels */
 .panel { flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; background: rgba(5, 8, 23, .88); text-align: center; z-index: 5; }
 .panel h2 { font: var(--display); font-size: clamp(36px, 9vh, 60px); }
@@ -104,6 +111,7 @@ table { border-spacing: 14px 3px; font-size: 15px; } th { font-weight: 600; } td
 
 @media (orientation: portrait) {
   #home { flex-direction: column; justify-content: flex-end; gap: 14px; padding-left: 20px; padding-right: 20px; }
+  #sound { top: calc(60px + var(--t)); }
   h1 { left: 0; right: 0; text-align: center; font-size: 37px; } h1 span { display: inline; }
   .who { width: 100%; align-self: auto; } .menu { width: 100%; max-width: 420px; }
   #hud { top: calc(62px + var(--t)); } #zone, #pad { top: 120px; }

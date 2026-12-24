@@ -80,11 +80,13 @@ export interface Level {
   shove: number;
   jump: number;
   dribble: number; // moves per second when guarded closely
+  fake: number; // share of guarded shots that are pump fakes
+  bite: number; // jumps per second at a shot that may be a fake
   aim: number; // added to shot chance
 }
 
 export const LEVELS: Level[] = [
-  { name: 'Rookie', speed: 0.8, timing: 0.17, steal: 0.35, shove: 0.05, jump: 1.2, dribble: 0.4, aim: -0.12 },
-  { name: 'Pro', speed: 0.93, timing: 0.1, steal: 0.8, shove: 0.2, jump: 3, dribble: 1, aim: 0 },
-  { name: 'Legend', speed: 1.03, timing: 0.05, steal: 1.4, shove: 0.45, jump: 6, dribble: 1.8, aim: 0.05 },
+  { name: 'Rookie', speed: 0.8, timing: 0.17, steal: 0.35, shove: 0.05, jump: 1.2, dribble: 0.4, fake: 0.1, bite: 3.2, aim: -0.12 },
+  { name: 'Pro', speed: 0.93, timing: 0.1, steal: 0.8, shove: 0.2, jump: 3, dribble: 1, fake: 0.2, bite: 2.4, aim: 0 },
+  { name: 'Legend', speed: 1.03, timing: 0.05, steal: 1.4, shove: 0.45, jump: 6, dribble: 1.8, fake: 0.3, bite: 1.5, aim: 0.05 },
 ];

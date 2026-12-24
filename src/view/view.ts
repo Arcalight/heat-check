@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HOOP_X, POWERS, RIM_Y, hoopX, type PowerId } from '../sim/data';
 import type { GameEvent, GameState, Player } from '../sim/types';
+import { timeScale } from '../sim/sim';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -105,6 +106,7 @@ export class View {
 
   setMatch(s: GameState | null) {
     for (const h of this.heroes) this.scene.remove(h.root);
+    for (const h of this.world.hoops) h.broken = false;
     this.heroes = [];
     if (this.stage) { this.scene.remove(this.stage.root); this.stage = null; this.stageKey = ''; }
     if (!s) return;
@@ -136,7 +138,7 @@ export class View {
     const p = { id: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, act: 'run', face: 0.25 + Math.sin(T * 0.6) * 0.35, power: null } as unknown as Player;
     const y = 0.17 + Math.abs(Math.sin(T * 5)) * 0.85;
     this.stage!.root.position.set(0, 0, 0);
-    this.stage!.update(p, dt, T, true, y, false);
+    this.stage!.update(p, dt, T, true, y, 0);
     this.ball.visible = true;
     this.ball.position.set(-Math.cos(p.face) * 0.38 + Math.sin(p.face) * 0.3, y, Math.sin(p.face) * 0.38 + Math.cos(p.face) * 0.3);
     this.ball.rotation.x += dt * 5;
@@ -161,9 +163,11 @@ export class View {
       const k = jump ? 1 : alpha;
       h.root.position.set(mix(q.x, p.x, k), mix(q.y, p.y, k), mix(q.z, p.z, k));
       const has = b.mode === 'held' && b.holder === p.id;
-      const cheer = (s.phase === 'scored' && s.next !== p.team && s.phaseT < 1.1) || (s.phase === 'over' && s.score[p.team] > s.score[1 - p.team]);
-      h.update(p, dt, T, has, b.y, cheer);
-      if (has && (p.act === 'shoot' || p.act === 'dunk')) hold = h;
+      // Whoever dunked has their own celebration.
+      const won = s.phase === 'over' && s.score[p.team] > s.score[1 - p.team], showy = s.how === 'dunk' && b.last === p.id;
+      const cheer = won || (s.phase === 'scored' && s.next !== p.team && s.phaseT < (showy ? s.broken >= 0 ? 9 : 1.6 : 1.1)) ? (showy ? 2 + (p.style % 4) : 1) : 0;
+      h.update(p, dt, T, has, b.y, cheer, won ? 9 : s.phaseT);
+      if (has && (p.act === 'shoot' || p.act === 'fake' || p.act === 'dunk')) hold = h;
       if (p.fire > 0) for (let i = 0; i < 2; i++)
         this.fx.one(h.root.position.x + (Math.random() - 0.5) * 0.6, h.root.position.y + Math.random() * 1.7, h.root.position.z + (Math.random() - 0.5) * 0.6, 0, 1.6 + Math.random() * 1.6, 0, FLAMES[Math.floor(Math.random() * 4)], { size: 0.3, life: 0.45, g: -1 });
       if (p.power === 'bolt' && Math.hypot(p.vx, p.vz) > 4) this.fx.one(h.root.position.x, 0.3 + Math.random() * 1.4, h.root.position.z, 0, 0, 0, 0xffe14d, { size: 0.16, life: 0.35, g: 0 });
@@ -183,6 +187,7 @@ export class View {
     if (hold) bp.y += (this.ballSize - 1) * 0.15;
     this.ballSpot.position.set(bp.x, 0.02, bp.z);
     const owner = b.last >= 0 ? s.players[b.last] : null;
+    this.world.hoops.forEach((h, side) => { h.broken = s.broken === side; h.slow = timeScale(s); });
     if (b.mode === 'shot' || hold) {
       const hot = owner && owner.fire > 0, gold = b.gold || (owner && owner.power === 'gold');
       this.fx.one(bp.x, bp.y, bp.z, 0, 0, 0, gold ? 0xffd23d : hot ? FLAMES[Math.floor(Math.random() * 4)] : 0xfff3dc, { size: hot || gold ? 0.36 : 0.17, life: hot || gold ? 0.5 : 0.28, g: hot ? -2 : 0 });
@@ -264,6 +269,8 @@ export class View {
           fx.ring(hx, RIM_Y, 0, 0xffffff, 3.4);
           fx.ring(hx, 0.05, 0, TEAM_COLORS[side], 4.5);
           fx.burst(hx, RIM_Y, 0, 60, [0xffffff, TEAM_COLORS[side], 0xffc53d], 9, { size: 0.2 });
+          if (e.big) for (let i = 0; i < 90; i++) // confetti from above
+            fx.one(hx * 0.8 + (Math.random() - 0.5) * 9, 4.5 + Math.random() * 3, (Math.random() - 0.5) * 7, (Math.random() - 0.5) * 2, -0.5, (Math.random() - 0.5) * 2, [0xffffff, TEAM_COLORS[side], 0xffc53d, 0x8dff7a][i % 4], { size: 0.13, life: 1.4 + Math.random() * 1.2, g: 1.6, drag: 0.7 });
         } else fx.burst(hx, RIM_Y - 0.3, 0, e.s === 'three' ? 44 : 20, [0xffffff, TEAM_COLORS[side], 0xffc53d], e.s === 'three' ? 7 : 4, { size: 0.16 });
         break;
       }
@@ -272,6 +279,9 @@ export class View {
       case 'block': this.shake = 0.6; fx.burst(p!.x, p!.y + 2.4, p!.z, 26, [0xffffff, 0x7be7ff], 7); break;
       case 'steal': fx.burst(p!.x, 1, p!.z, 14, [0xffffff, 0xffc53d], 4, { life: 0.4 }); break;
       case 'shove': this.shake = Math.max(this.shake, 0.4); fx.burst(e.x!, 1.1, e.z!, 18, [0xffffff, 0xffc53d, 0xff6a2b], 6, { life: 0.45 }); break;
+      case 'fake': fx.burst(p!.x, 0.1, p!.z, 8, [0xfff3dc], 2, { life: 0.3 }); break;
+      case 'bit': fx.ring(e.x!, 0.05, e.z!, 0xffffff, 1.8); break;
+      case 'shatter': this.shake = 1.6; fx.ring(e.x!, RIM_Y, 0, 0xffffff, 6); fx.burst(e.x!, RIM_Y + 0.4, 0, 90, [0xffffff, 0xc4d2ff, 0x7be7ff], 8, { size: 0.12, life: 1.2 }); this.world.excite = 1.6; break;
       case 'move': fx.burst(p!.x, 0.1, p!.z, 12, [0xfff3dc, TEAM_COLORS[p!.team]], 3, { life: 0.4 }); break;
       case 'ankles': fx.ring(e.x!, 0.05, e.z!, 0xffffff, 2.2); fx.burst(e.x!, 0.2, e.z!, 22, [0xffffff, 0xffc53d], 4, { life: 0.5 }); this.world.excite = Math.min(1.6, this.world.excite + 0.8); break;
       case 'spawn': fx.burst(e.x!, 0.8, e.z!, 24, [POWERS[e.s as PowerId].color, 0xffffff], 5, { life: 0.6 }); break;

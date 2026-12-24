@@ -20,6 +20,7 @@
   <canvas id="view"></canvas>
 
   <main id="home" class="screen">
+    <button id="sound" class="speaker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9z"></path><path class="waves" d="M15.500 8.500a5 5 0 010 7M18 5.500a9 9 0 010 13"></path><path class="cross" d="M16 9l6 6M22 9l-6 6"></path></svg><span></span></button>
     <h1><span>Heat</span> <span>Check</span> <small id="version" data-v="%VERSION%">Version %VERSION%</small></h1>
     <section class="who">
       <button id="prev" class="arrow" aria-label="Previous player">&#9664;</button>
@@ -83,15 +84,17 @@
     <h2 id="pausetitle">Paused</h2>
     <ul class="how">
       <li><b>Move</b> with your left thumb. Push further for turbo.</li>
-      <li><b>Shoot</b> with the big button. Let go at the top of the jump.</li>
+      <li><b>Shoot</b> by holding the big button. Let go at the top of the jump. A quick tap is a pump fake.</li>
       <li><b>Dunk</b> by shooting while you run at the hoop with turbo.</li>
       <li><b>Dribble</b> by swiping your right thumb. At the hoop spins, across crosses over, away steps back. Tap Dribble while standing still to hesitate.</li>
       <li><b>Steal</b> on defense. With turbo it is a shove. Miss, and a move can break your ankles.</li>
       <li>Hit <b>3 in a row</b> and you catch fire until you miss.</li>
     </ul>
     <button id="resume" class="big hot">Play</button>
-    <button id="mute" class="link"></button>
-    <button id="quit" class="link">Leave game</button>
+    <div class="row">
+      <button id="mute" class="speaker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9z"></path><path class="waves" d="M15.500 8.500a5 5 0 010 7M18 5.500a9 9 0 010 13"></path><path class="cross" d="M16 9l6 6M22 9l-6 6"></path></svg><span></span></button>
+      <button id="quit" class="link">Leave game</button>
+    </div>
   </section>
 
   <section id="over" class="screen panel">
