@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { CHARACTERS, POWERS } from '../sim/data';
 import type { Player } from '../sim/types';
-import { inked, toon } from './materials';
+import { glow, inked, lightFor, toon } from './materials';
+import { TEAM_COLORS } from './theme';
 
-export const TEAM_COLORS = [0xff6a2b, 0x14c4b4];
-const TRIM = [0xfff0d0, 0x14304a];
+const TRIM = [0xffffff, 0xffffff];
 
 const G = {
   upperArm: new THREE.CapsuleGeometry(0.085, 0.24, 4, 10).translate(0, -0.16, 0),
@@ -101,6 +101,8 @@ export class Hero {
   private aL; private aR; private lL; private lR;
   private ice: THREE.Mesh;
   private aura: THREE.Mesh;
+  private pool: THREE.Mesh;
+  private layer = -1;
   private pose: Pose = { ...REST };
   private phase = 0;
   private grow = 1;
@@ -108,6 +110,7 @@ export class Hero {
   private eyes = new THREE.Group();
 
   constructor(char: number, team: number) {
+    lightFor(team);
     const c = CHARACTERS[char], jersey = TEAM_COLORS[team], trim = TRIM[team];
     const limb = (upper: THREE.Mesh, lower: THREE.Mesh[], jointY: number) => {
       const a = new THREE.Group(), b = new THREE.Group();
@@ -138,7 +141,7 @@ export class Hero {
 
     const chest = inked(G.torso, jersey);
     chest.scale.x = chest.scale.z = c.build;
-    const stripe = inked(G.stripe, trim, false);
+    const stripe = new THREE.Mesh(G.stripe, glow(trim, 0.9));
     stripe.scale.copy(chest.scale);
     const pelvis = inked(G.hips, jersey);
     pelvis.scale.x = c.build;
@@ -151,16 +154,16 @@ export class Hero {
     this.head.add(inked(G.head, c.skin), buildHair(c.hair, c.hairColor));
     for (const s of [-1, 1]) {
       const ear = inked(G.ear, c.skin); ear.position.set(s * 0.28, -0.02, 0);
-      const eye = new THREE.Mesh(G.eye, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      const eye = new THREE.Mesh(G.eye, new THREE.MeshBasicMaterial({ color: 0xe2e6f5 }));
       eye.position.set(s * 0.105, 0.01, 0.255); eye.rotation.y = s * 0.35;
-      const pupil = new THREE.Mesh(G.pupil, new THREE.MeshBasicMaterial({ color: 0x1c1230 }));
+      const pupil = new THREE.Mesh(G.pupil, new THREE.MeshBasicMaterial({ color: 0x07060f }));
       pupil.position.set(s * 0.1, 0.005, 0.285); pupil.rotation.y = s * 0.35;
       const brow = new THREE.Mesh(G.brow, toon(c.hairColor));
       brow.position.set(s * 0.115, 0.125, 0.262); brow.rotation.set(0, s * 0.4, s * 0.22);
       this.eyes.add(eye, pupil);
       this.head.add(ear, brow);
     }
-    const mouth = new THREE.Mesh(G.mouth, new THREE.MeshBasicMaterial({ color: 0x1c1230 }));
+    const mouth = new THREE.Mesh(G.mouth, new THREE.MeshBasicMaterial({ color: 0x07060f }));
     mouth.position.set(0.01, -0.1, 0.262);
     const nose = new THREE.Mesh(G.nose, toon(c.skin));
     nose.position.set(0, -0.05, 0.285);
@@ -185,6 +188,21 @@ export class Hero {
     this.aura.position.y = 0.025;
     this.ice.visible = this.aura.visible = false;
     this.root.add(this.ice, this.aura);
+    // Light the player spills on the floor.
+    this.pool = new THREE.Mesh(new THREE.CircleGeometry(0.95, 32).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(jersey) }, k: { value: 1 } },
+      vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+      fragmentShader: 'uniform vec3 c; uniform float k; varying vec2 u; void main(){ float d = 1. - length(u - .5) * 2.; gl_FragColor = vec4(c, d * d * .55 * k); }',
+    }));
+    this.root.add(this.pool);
+    lightFor(-1);
+  }
+
+  /** Draw order: outlines, then the body, nearer players after farther ones. */
+  setLayer(n: number) {
+    if (n === this.layer) return;
+    this.layer = n;
+    this.body.traverse((o) => { o.renderOrder = o.userData.hull ? n * 2 : n * 2 + 1; });
   }
 
   /** Move toward the pose for what the player is doing now. */
@@ -289,6 +307,8 @@ export class Hero {
     this.grow += ((p.power === 'giant' ? 1.5 : 1) - this.grow) * Math.min(1, dt * 9);
     this.root.scale.setScalar(this.grow);
     this.root.rotation.y = p.face + spin;
+    this.pool.position.y = 0.015 - p.y / this.grow;
+    (this.pool.material as THREE.ShaderMaterial).uniforms.k.value = 1 / (1 + p.y * 1.2);
     this.ice.visible = p.act === 'frozen';
     this.aura.visible = p.power !== null && p.y < 0.5;
     if (p.power) {
