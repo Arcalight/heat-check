@@ -10,10 +10,10 @@ let muted = localStorage.getItem('hc-mute') === '1';
 let tries = 0;
 const LOUD = 0.9, MURMUR = 0.05;
 
-/** iPhones silence web sounds along with the ringer unless the page asks to play like a music app. */
+/** Play over the person's own music instead of pausing it. The catch: an iPhone on silent mutes the game. */
 function session() {
   const s = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-  if (s) s.type = muted ? 'ambient' : 'playback'; // ambient leaves the person's music alone
+  if (s) s.type = 'ambient';
 }
 
 /** Must be called from a finished tap or a key press; phones block audio until then. */

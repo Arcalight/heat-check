@@ -311,7 +311,13 @@ function drawSound() {
     b.setAttribute('aria-pressed', String(!audio.isMuted()));
   }
 }
-for (const b of speakers) b.onclick = () => { audio.setMuted(!audio.isMuted()); drawSound(); };
+for (const b of speakers) b.onclick = () => {
+  audio.setMuted(!audio.isMuted());
+  drawSound();
+  if (audio.isMuted() || !/iPhone/.test(navigator.userAgent)) return;
+  b.querySelector('span')!.textContent = 'On. Can\u2019t hear it? Turn off silent mode'; // silent mode mutes the game too
+  setTimeout(drawSound, 5000);
+};
 drawSound();
 $('again').onclick = () => {
   if (mode === 'solo') begin('solo');
