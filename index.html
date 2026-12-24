@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Heat Check</title>
+  <meta name="description" content="Fast 1v1 street basketball with power-ups. Play a friend, phone to phone.">
+  <meta name="theme-color" content="#1c1230">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta property="og:title" content="Heat Check">
+  <meta property="og:description" content="1v1 street basketball. Tap to play.">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
+</head>
+<body data-screen="home">
+  <canvas id="view"></canvas>
+
+  <main id="home" class="screen">
+    <h1><span>Heat</span> <span>Check</span></h1>
+    <section class="who">
+      <button id="prev" class="arrow" aria-label="Previous player">&#9664;</button>
+      <div class="card">
+        <h2 id="cname"></h2><p id="ctag"></p>
+        <dl id="stats"></dl>
+      </div>
+      <button id="next" class="arrow" aria-label="Next player">&#9654;</button>
+    </section>
+    <section class="menu">
+      <label class="nick">Your name <input id="nick" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Player"></label>
+      <p id="record"></p>
+      <button id="join" class="big hot" hidden>Join game</button>
+      <button id="friend" class="big hot">Play a friend</button>
+      <div class="solo">
+        <button id="solo" class="big">Play solo</button>
+        <div id="levels" class="seg" role="group" aria-label="Difficulty"></div>
+      </div>
+      <button id="codebtn" class="link">Have a code?</button>
+    </section>
+  </main>
+
+  <section id="lobby" class="screen panel">
+    <h2 id="lobbytitle"></h2>
+    <p id="lobbytext"></p>
+    <div id="invite" hidden>
+      <div id="qr" aria-label="Scan to join"></div>
+      <div><strong id="code"></strong><button id="share" class="big hot">Send link</button></div>
+    </div>
+    <form id="codeform" hidden><input id="codein" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Game code" placeholder="CODE"><button class="big hot">Join</button></form>
+    <button id="lobbyback" class="link">Back</button>
+  </section>
+
+  <section id="game" class="screen">
+    <header id="hud">
+      <div class="side t0"><span id="n0"></span><b id="s0">0</b></div>
+      <div class="mid"><b id="clock">2:00</b><i id="shotclock"></i></div>
+      <div class="side t1"><b id="s1">0</b><span id="n1"></span></div>
+    </header>
+    <button id="pause" aria-label="Pause">II</button>
+    <div id="power" hidden><svg viewBox="0 0 24 24"><path></path></svg><span></span><i></i></div>
+    <div id="call" aria-live="polite"></div>
+    <div id="me"><i id="turbo"></i><i id="meter"><u></u></i></div>
+    <div id="zone"></div>
+    <div id="stick"><div id="knob"></div></div>
+    <button id="btnb" class="act"></button>
+    <button id="btna" class="act"></button>
+    <p id="hint"></p>
+    <p id="lag" hidden>Waiting for the other phone&hellip;</p>
+  </section>
+
+  <section id="paused" class="screen panel">
+    <h2 id="pausetitle">Paused</h2>
+    <ul class="how">
+      <li><b>Move</b> with your left thumb. Push further for turbo.</li>
+      <li><b>Shoot</b> with the big button. Let go at the top of the jump.</li>
+      <li><b>Dunk</b> by shooting on the run with turbo.</li>
+      <li><b>Spin</b> past a defender, or <b>steal</b> on defense. With turbo, a steal is a shove.</li>
+      <li>Hit <b>3 in a row</b> and you catch fire until you miss.</li>
+    </ul>
+    <button id="resume" class="big hot">Play</button>
+    <button id="mute" class="link"></button>
+    <button id="quit" class="link">Leave game</button>
+  </section>
+
+  <section id="over" class="screen panel">
+    <h2 id="overtitle"></h2>
+    <p id="overscore"></p>
+    <table id="box"></table>
+    <p id="overnote"></p>
+    <button id="again" class="big hot">Play again</button>
+    <button id="home2" class="link">Home</button>
+  </section>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

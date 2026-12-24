@@ -1,0 +1,261 @@
+import * as THREE from 'three';
+import { HOOP_X, POWERS, RIM_Y, hoopX, type PowerId } from '../sim/data';
+import type { GameEvent, GameState, Player } from '../sim/types';
+import { canvasTexture, inked } from './materials';
+import { Fx } from './fx';
+import { Hero, TEAM_COLORS } from './hero';
+import { World } from './world';
+
+const FLAMES = [0xffe14d, 0xffa02b, 0xff5a1f, 0xff3a3a];
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+export class View {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(38, 1, 0.1, 260);
+  private world: World;
+  private fx: Fx;
+  private heroes: Hero[] = [];
+  private ball: THREE.Group;
+  private ballSpot: THREE.Mesh;
+  private marker: THREE.Group;
+  private pickup = new THREE.Group();
+  private icons = {} as Record<PowerId, THREE.Texture>;
+  private time = 0;
+  private cam = { x: 0, y: 7, z: 17, lx: 0, ly: 1.4, fov: 38 };
+  private shake = 0;
+  private stage: Hero | null = null;
+  private stageKey = '';
+  private v = new THREE.Vector3();
+  private w = 1; private h = 1;
+  private ratio = Math.min(devicePixelRatio || 1, 2);
+  private slowFrames = 0;
+  private ballSize = 1;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.world = new World(this.scene);
+    this.fx = new Fx(this.scene);
+
+    this.ball = new THREE.Group();
+    this.ball.add(inked(new THREE.SphereGeometry(0.17, 20, 16), 0xf07a2a));
+    const seam = new THREE.MeshBasicMaterial({ color: 0x1c1230 });
+    for (const r of [[0, 0, 0], [Math.PI / 2, 0, 0], [0, Math.PI / 2, 0]]) {
+      const t = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.008, 6, 28), seam);
+      t.rotation.set(r[0], r[1], r[2]);
+      this.ball.add(t);
+    }
+    this.scene.add(this.ball);
+    this.ballSpot = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1c1230, transparent: true, opacity: 0.35, depthWrite: false }));
+    this.scene.add(this.ballSpot);
+
+    this.marker = new THREE.Group();
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false });
+    this.marker.add(new THREE.Mesh(new THREE.RingGeometry(0.44, 0.53, 36).rotateX(-Math.PI / 2), ringMat));
+    this.scene.add(this.marker);
+
+    for (const id of Object.keys(POWERS) as PowerId[]) {
+      const p = POWERS[id];
+      this.icons[id] = canvasTexture(128, 128, (g) => {
+        g.fillStyle = '#1c1230'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill();
+        g.fillStyle = '#' + p.color.toString(16).padStart(6, '0'); g.beginPath(); g.arc(64, 64, 53, 0, 7); g.fill();
+        g.translate(28, 28); g.scale(3, 3); g.fillStyle = '#1c1230'; g.fill(new Path2D(p.icon));
+      });
+    }
+    const disc = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.icons.bolt, depthWrite: false }));
+    disc.scale.setScalar(1.15);
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.62, 0.62, 2.6, 24, 1, true).translate(0, 1.3, 0),
+      new THREE.MeshBasicMaterial({
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, opacity: 0.55,
+        map: canvasTexture(4, 64, (g) => { const l = g.createLinearGradient(0, 0, 0, 64); l.addColorStop(0, 'rgba(255,255,255,0)'); l.addColorStop(1, '#fff'); g.fillStyle = l; g.fillRect(0, 0, 4, 64); }),
+      }),
+    );
+    this.pickup.add(disc, beam);
+    this.pickup.visible = false;
+    this.scene.add(this.pickup);
+    this.resize();
+  }
+
+  resize() {
+    this.w = innerWidth; this.h = innerHeight;
+    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setSize(this.w, this.h, false);
+    this.camera.aspect = this.w / this.h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  setMatch(s: GameState | null) {
+    for (const h of this.heroes) this.scene.remove(h.root);
+    this.heroes = [];
+    if (this.stage) { this.scene.remove(this.stage.root); this.stage = null; this.stageKey = ''; }
+    if (!s) return;
+    for (const p of s.players) {
+      const h = new Hero(p.char, p.team);
+      this.heroes[p.id] = h;
+      this.scene.add(h.root);
+    }
+  }
+
+  /** Screen position of a point above a player, for HUD elements that follow them. */
+  project(x: number, y: number, z: number) {
+    this.v.set(x, y, z).project(this.camera);
+    return { x: (this.v.x * 0.5 + 0.5) * this.w, y: (-this.v.y * 0.5 + 0.5) * this.h };
+  }
+
+  /** Menu shot: one character on the court with the skyline behind. */
+  menu(char: number, dt: number) {
+    this.time += dt;
+    const key = String(char);
+    if (key !== this.stageKey) {
+      if (this.stage) this.scene.remove(this.stage.root);
+      this.stage = new Hero(char, 0);
+      this.stageKey = key;
+      this.scene.add(this.stage.root);
+      this.fx.burst(0, 1.1, 0, 22, FLAMES, 4, { life: 0.5, g: 2 });
+    }
+    const T = this.time;
+    const p = { id: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, act: 'run', face: 0.25 + Math.sin(T * 0.6) * 0.35, power: null } as unknown as Player;
+    const y = 0.17 + Math.abs(Math.sin(T * 5)) * 0.85;
+    this.stage!.root.position.set(0, 0, 0);
+    this.stage!.update(p, dt, T, true, y, false);
+    this.ball.visible = true;
+    this.ball.position.set(-Math.cos(p.face) * 0.38 + Math.sin(p.face) * 0.3, y, Math.sin(p.face) * 0.38 + Math.cos(p.face) * 0.3);
+    this.ball.rotation.x += dt * 5;
+    this.ballSpot.position.set(this.ball.position.x, 0.02, this.ball.position.z);
+    this.marker.visible = this.pickup.visible = false;
+    const tall = this.w < this.h;
+    // Shift the view so the character clears the panel: up in portrait, left in landscape.
+    this.camera.fov = tall ? 40 : 34;
+    this.camera.position.set(tall ? 0 : 0.95, 1.7, tall ? 6.6 : 4.9);
+    this.camera.lookAt(tall ? 0 : 0.95, tall ? 0.15 : 1.15, 0);
+    this.camera.updateProjectionMatrix();
+    this.draw(dt);
+  }
+
+  frame(prev: GameState, s: GameState, alpha: number, dt: number, me: number) {
+    this.time += dt;
+    const T = this.time, b = s.ball;
+    let hold: Hero | null = null;
+    for (const p of s.players) {
+      const q = prev.players[p.id], h = this.heroes[p.id];
+      const jump = Math.hypot(p.x - q.x, p.z - q.z) > 2;
+      const k = jump ? 1 : alpha;
+      h.root.position.set(mix(q.x, p.x, k), mix(q.y, p.y, k), mix(q.z, p.z, k));
+      const has = b.mode === 'held' && b.holder === p.id;
+      const cheer = (s.phase === 'scored' && s.next !== p.team && s.phaseT < 1.1) || (s.phase === 'over' && s.score[p.team] > s.score[1 - p.team]);
+      h.update(p, dt, T, has, b.y, cheer);
+      if (has && (p.act === 'shoot' || p.act === 'dunk')) hold = h;
+      if (p.fire > 0) for (let i = 0; i < 2; i++)
+        this.fx.one(h.root.position.x + (Math.random() - 0.5) * 0.6, h.root.position.y + Math.random() * 1.7, h.root.position.z + (Math.random() - 0.5) * 0.6, 0, 1.6 + Math.random() * 1.6, 0, FLAMES[Math.floor(Math.random() * 4)], { size: 0.3, life: 0.45, g: -1 });
+      if (p.power === 'bolt' && Math.hypot(p.vx, p.vz) > 4) this.fx.one(h.root.position.x, 0.3 + Math.random() * 1.4, h.root.position.z, 0, 0, 0, 0xffe14d, { size: 0.16, life: 0.35, g: 0 });
+    }
+
+    const a = prev.ball, far = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) > 1.5;
+    const bk = far ? 1 : alpha;
+    if (hold) {
+      hold.root.updateMatrixWorld(true);
+      hold.palm.getWorldPosition(this.ball.position);
+    } else this.ball.position.set(mix(a.x, b.x, bk), mix(a.y, b.y, bk), mix(a.z, b.z, bk));
+    this.ball.rotation.x += dt * (b.mode === 'shot' ? -9 : 7);
+    const bp = this.ball.position;
+    this.ballSize += ((b.big > 0 ? 2.8 : 1) - this.ballSize) * Math.min(1, dt * 9);
+    this.ball.scale.setScalar(this.ballSize);
+    this.ballSpot.scale.setScalar(this.ballSize);
+    if (hold) bp.y += (this.ballSize - 1) * 0.15;
+    this.ballSpot.position.set(bp.x, 0.02, bp.z);
+    const owner = b.last >= 0 ? s.players[b.last] : null;
+    if (b.mode === 'shot' || hold) {
+      const hot = owner && owner.fire > 0, gold = b.gold || (owner && owner.power === 'gold');
+      this.fx.one(bp.x, bp.y, bp.z, 0, 0, 0, gold ? 0xffd23d : hot ? FLAMES[Math.floor(Math.random() * 4)] : 0xfff3dc, { size: hot || gold ? 0.36 : 0.17, life: hot || gold ? 0.5 : 0.28, g: hot ? -2 : 0 });
+    }
+
+    const mp = s.players[me], mh = this.heroes[me];
+    this.marker.visible = !!mp && s.phase !== 'over';
+    if (mp) {
+      this.marker.position.set(mh.root.position.x, 0.03, mh.root.position.z);
+      this.marker.scale.setScalar(mh.root.scale.x);
+    }
+
+    this.pickup.visible = !!s.pickup;
+    if (s.pickup) {
+      const [disc, beam] = this.pickup.children as [THREE.Sprite, THREE.Mesh];
+      disc.material.map = this.icons[s.pickup.kind];
+      disc.position.y = 1.05 + Math.sin(T * 3) * 0.12;
+      (beam.material as THREE.MeshBasicMaterial).color.setHex(POWERS[s.pickup.kind].color);
+      this.pickup.position.set(s.pickup.x, 0.02, s.pickup.z);
+      disc.visible = s.pickup.t > 3 || Math.sin(T * 16) > -0.3;
+    }
+
+    this.follow(s, dt, bp);
+    this.draw(dt);
+  }
+
+  private follow(s: GameState, dt: number, bp: THREE.Vector3) {
+    const aspect = this.w / this.h, c = this.cam;
+    const dunker = s.players.find((p) => p.act === 'dunk' || p.act === 'hang');
+    const hero = dunker && dunker.actDur > 0.8;
+    let tx = bp.x;
+    const xs = s.players.map((p) => p.x);
+    tx = tx * 0.65 + ((Math.min(...xs) + Math.max(...xs)) / 2) * 0.35;
+    if (s.poss >= 0) tx += Math.sign(hoopX(s.poss)) * 1.2;
+    // Fit about 17 m of court across the screen, less in portrait.
+    const wide = aspect > 1;
+    const span = wide ? 17.5 : 10;
+    const fov = wide ? 34 : 50;
+    const distance = Math.min(24, span / 2 / (Math.tan((fov * Math.PI) / 360) * aspect));
+    const limit = Math.max(0, HOOP_X + 2.4 - span / 2);
+    tx = Math.max(-limit, Math.min(limit, tx));
+    let gz = distance * 0.93, gy = 1.6 + distance * (wide ? 0.32 : 0.42), ly = wide ? 1.1 : 1.0;
+    if (hero) { tx = mix(dunker.x, hoopX(dunker.team), 0.4); gz *= 0.74; gy *= 0.62; ly = Math.max(2.4, dunker.y + 1); }
+    const k = 1 - Math.exp(-(hero ? 5 : 3.4) * dt);
+    c.x += (tx - c.x) * k; c.y += (gy - c.y) * k; c.z += (gz - c.z) * k; c.ly += (ly - c.ly) * k; c.lx += (tx - c.lx) * k;
+    this.shake *= Math.exp(-5 * dt);
+    const j = this.shake * 0.35;
+    this.camera.fov = fov;
+    this.camera.position.set(c.x + (Math.random() - 0.5) * j, c.y + (Math.random() - 0.5) * j, c.z);
+    this.camera.lookAt(c.lx, c.ly, wide ? -0.6 : 0);
+    this.camera.updateProjectionMatrix();
+  }
+
+  private draw(dt: number) {
+    // Lower the resolution on phones that cannot keep up.
+    this.slowFrames = Math.max(0, this.slowFrames + (dt > 0.026 ? 1 : -0.5));
+    if (this.slowFrames > 90 && this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.4); this.slowFrames = 0; this.resize(); }
+    this.world.update(dt, this.time);
+    this.fx.update(dt);
+    this.fx.mat.uniforms.px.value = (this.h * this.ratio) / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  event(e: GameEvent, s: GameState) {
+    const p = e.p !== undefined ? s.players[e.p] : null, fx = this.fx;
+    switch (e.k) {
+      case 'score': {
+        const side = p!.team, hoop = this.world.hoops[side], hx = hoopX(side);
+        hoop.score(s.ball.big > 0);
+        this.world.excite = Math.min(1.6, this.world.excite + (e.s === 'two' ? 0.6 : 1.1));
+        if (e.s === 'dunk') {
+          hoop.hit(1); this.shake = 1;
+          fx.ring(hx, RIM_Y, 0, 0xffffff, 3.4);
+          fx.ring(hx, 0.05, 0, TEAM_COLORS[side], 4.5);
+          fx.burst(hx, RIM_Y, 0, 60, [0xffffff, TEAM_COLORS[side], 0xffc53d], 9, { size: 0.2 });
+        } else fx.burst(hx, RIM_Y - 0.3, 0, e.s === 'three' ? 44 : 20, [0xffffff, TEAM_COLORS[side], 0xffc53d], e.s === 'three' ? 7 : 4, { size: 0.16 });
+        break;
+      }
+      case 'rim': this.world.hoops[e.x! > 0 ? 0 : 1].hit(0.35); break;
+      case 'takeoff': fx.ring(p!.x, 0.05, p!.z, 0xffffff, 1.6); fx.burst(p!.x, 0.1, p!.z, 14, [0xfff3dc, 0xd9c3a0], 3.5, { size: 0.22, life: 0.5 }); break;
+      case 'block': this.shake = 0.6; fx.burst(p!.x, p!.y + 2.4, p!.z, 26, [0xffffff, 0x7be7ff], 7); break;
+      case 'steal': fx.burst(p!.x, 1, p!.z, 14, [0xffffff, 0xffc53d], 4, { life: 0.4 }); break;
+      case 'shove': this.shake = Math.max(this.shake, 0.4); fx.burst(e.x!, 1.1, e.z!, 18, [0xffffff, 0xffc53d, 0xff6a2b], 6, { life: 0.45 }); break;
+      case 'spin': fx.burst(p!.x, 0.1, p!.z, 12, [0xfff3dc], 3, { life: 0.4 }); break;
+      case 'spawn': fx.burst(e.x!, 0.8, e.z!, 24, [POWERS[e.s as PowerId].color, 0xffffff], 5, { life: 0.6 }); break;
+      case 'power': fx.ring(e.x!, 0.05, e.z!, POWERS[e.s as PowerId].color, 3); fx.burst(e.x!, 1, e.z!, 40, [POWERS[e.s as PowerId].color, 0xffffff], 7); break;
+      case 'freeze': for (const q of s.players) if (q.act === 'frozen') fx.burst(q.x, 1.2, q.z, 34, [0xffffff, 0x9bebff], 5); this.shake = 0.4; break;
+      case 'fire': fx.ring(p!.x, 0.05, p!.z, 0xff6a2b, 4); fx.burst(p!.x, 1, p!.z, 60, FLAMES, 8, { size: 0.28 }); this.world.excite = 1.6; break;
+      case 'perfect': fx.burst(p!.x, p!.y + 2.4, p!.z, 12, [0x8dff7a, 0xffffff], 3, { life: 0.4 }); break;
+    }
+  }
+}
