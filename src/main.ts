@@ -1,4 +1,5 @@
-import '@fontsource/bungee/latin-400.css';
+import '@fontsource/saira-condensed/latin-800.css';
+import '@fontsource/unbounded/latin-800.css';
 import '@fontsource/rubik/latin-500.css';
 import '@fontsource/rubik/latin-600.css';
 import './style.css';
@@ -7,6 +8,7 @@ import { CHARACTERS, DT, LEVELS, POWERS, hoopX, type PowerId } from './sim/data'
 import { dunkRange, newMatch, step, timeScale } from './sim/sim';
 import { noInput, type GameEvent, type GameState, type Input } from './sim/types';
 import { View } from './view/view';
+import { TEAM_COLORS } from './view/theme';
 import { Controls } from './input';
 import { Guest, Host } from './net/room';
 import { cleanProfile, loadProfile, recordResult, saveProfile, type Profile } from './profile';
@@ -17,7 +19,7 @@ type Screen = 'home' | 'lobby' | 'game' | 'paused' | 'over';
 type Mode = 'none' | 'solo' | 'host' | 'guest';
 
 // The court has painted lettering, so the font has to arrive first.
-await document.fonts.load('20px Bungee').catch(() => {});
+await document.fonts.load('800 20px Unbounded').catch(() => {});
 let view: View;
 try { view = new View($<HTMLCanvasElement>('view')); }
 catch (e) { document.body.textContent = 'Heat Check needs 3D graphics (WebGL), which this browser has turned off.'; throw e; }
@@ -253,7 +255,7 @@ const LINES = {
   shove: ['Flattened!', 'Move!'],
 };
 let quietUntil = 0;
-function call(text: string, sub = '', color = '#fff3dc', weight = 1) {
+function call(text: string, sub = '', color = '#ffffff', weight = 1) {
   const now = performance.now();
   if (weight < 2 && now < quietUntil) return;
   quietUntil = now + (weight > 1 ? 1300 : 700);
@@ -261,6 +263,7 @@ function call(text: string, sub = '', color = '#fff3dc', weight = 1) {
   c.textContent = text;
   if (sub) { const s = document.createElement('small'); s.textContent = sub; c.append(s); }
   c.style.color = color;
+  c.style.setProperty('--glow', color === '#ffffff' ? '#5b78ff' : color);
   c.classList.remove('go');
   void c.offsetWidth;
   c.classList.add('go');
@@ -274,16 +277,16 @@ function onEvent(e: GameEvent, s: GameState) {
   const mine = e.p === me(), hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
   switch (e.k) {
     case 'go': call('Tip off!'); break;
-    case 'score': call(any(LINES[e.s as 'dunk' | 'three' | 'two']), `+${e.n} ${nameOf(e.p!)}`, e.p === 0 ? '#ff8f5c' : '#3fe0d1'); if (e.s === 'dunk') navigator.vibrate?.(60); break;
+    case 'score': call(any(LINES[e.s as 'dunk' | 'three' | 'two']), `+${e.n} ${nameOf(e.p!)}`, hex(TEAM_COLORS[e.p!])); if (e.s === 'dunk') navigator.vibrate?.(60); break;
     case 'block': call(any(LINES.block)); navigator.vibrate?.(30); break;
     case 'steal': call(any(LINES.steal)); break;
     case 'shove': call(any(LINES.shove)); navigator.vibrate?.(40); break;
     case 'power': { const p = POWERS[e.s as PowerId]; call(p.name, mine ? p.blurb : `${nameOf(e.p!)} got it`, hex(p.color), 2); break; }
-    case 'warm': setTimeout(() => call('Heating up', `${nameOf(e.p!)}: one more to catch fire`, '#ffc53d', 2), 900); break;
-    case 'fire': setTimeout(() => call('Heat check!', `${nameOf(e.p!)} is on fire`, '#ff6a2b', 2), 900); break;
+    case 'warm': setTimeout(() => call('Heating up', `${nameOf(e.p!)}: one more to catch fire`, '#ffa04a', 2), 900); break;
+    case 'fire': setTimeout(() => call('Heat check!', `${nameOf(e.p!)} is on fire`, '#ffa04a', 2), 900); break;
     case 'shotclock': call('Too slow!', 'Shot clock ran out'); break;
-    case 'overtime': call('Overtime!', '30 more seconds', '#ffc53d', 2); break;
-    case 'buzzer': call('Time!', '', '#fff3dc', 2); break;
+    case 'overtime': call('Overtime!', '30 more seconds', '#ffa04a', 2); break;
+    case 'buzzer': call('Time!', '', '#ffffff', 2); break;
   }
 }
 

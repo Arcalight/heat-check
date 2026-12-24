@@ -1,27 +1,72 @@
 import * as THREE from 'three';
+import { theme } from './theme';
 
-const ramp = new THREE.DataTexture(new Uint8Array([120, 190, 255]), 3, 1, THREE.RedFormat);
-ramp.minFilter = ramp.magFilter = THREE.NearestFilter;
-ramp.needsUpdate = true;
+const cache = new Map<string, THREE.Material>();
+let team = -1;
+/** Which team's light falls on what is built next. -1 is scenery. */
+export function lightFor(t: number) { team = t; }
 
-const cache = new Map<number, THREE.MeshToonMaterial>();
-/** Shared cel-shaded material for a colour. */
-export function toon(color: number): THREE.MeshToonMaterial {
-  let m = cache.get(color);
-  if (!m) cache.set(color, (m = new THREE.MeshToonMaterial({ color, gradientMap: ramp })));
+/** Two flat tones plus a crisp edge of neon light. */
+export function toon(color: number): THREE.ShaderMaterial {
+  const key = `${team}/${color}`;
+  let m = cache.get(key) as THREE.ShaderMaterial | undefined;
+  if (m) return m;
+  const t = theme, prop = team < 0;
+  const base = new THREE.Color(color);
+  if (!prop) base.lerp(new THREE.Color(t.night).multiplyScalar(1.6), t.sink);
+  m = new THREE.ShaderMaterial({
+    uniforms: {
+      base: { value: base },
+      light: { value: new THREE.Color(prop ? t.propEdge : t.team[team]) },
+      lo: { value: t.lo }, hi: { value: t.hi }, rim: { value: prop ? 0.25 : t.rim },
+    },
+    vertexShader: `varying vec3 n; varying vec3 v;
+      void main(){ vec4 p = modelViewMatrix * vec4(position,1.); n = normalMatrix * normal; v = -p.xyz; gl_Position = projectionMatrix * p; }`,
+    fragmentShader: `uniform vec3 base, light; uniform float lo, hi, rim; varying vec3 n; varying vec3 v;
+      void main(){
+        vec3 N = normalize(n); float f = 1. - max(0., dot(N, normalize(v)));
+        float lit = smoothstep(.02, .10, dot(N, normalize(vec3(-.45,.75,.5))));
+        vec3 c = base * mix(lo, hi, lit);
+        float side = smoothstep(-.35, .5, dot(N, normalize(vec3(.8,.35,-.1))));
+        c += light * rim * smoothstep(.56, .68, f) * (.35 + .65 * side);
+        gl_FragColor = vec4(c, 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+  cache.set(key, m);
   return m;
 }
 
-const ink = new THREE.MeshBasicMaterial({ color: 0x1c1230, side: THREE.BackSide });
-ink.onBeforeCompile = (s) => {
-  s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * 0.018;');
-};
+function hull(): THREE.MeshBasicMaterial {
+  const key = `${team}/hull`;
+  let m = cache.get(key) as THREE.MeshBasicMaterial | undefined;
+  if (m) return m;
+  const w = (team < 0 ? 0.012 : theme.edge).toFixed(4);
+  // A player's outline never covers their own body, so only the outer silhouette is drawn.
+  m = new THREE.MeshBasicMaterial({ side: THREE.BackSide, depthWrite: team < 0 });
+  m.color.setHex(team < 0 ? theme.propEdge : theme.team[team]).multiplyScalar(team < 0 ? 0.9 : theme.edgeGain);
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${w};`);
+  };
+  m.customProgramCacheKey = () => 'hull' + w;
+  cache.set(key, m);
+  return m;
+}
 
-/** Mesh with a drawn outline, like a cartoon cel. */
+/** Mesh with a line of light around it. */
 export function inked(geo: THREE.BufferGeometry, color: number, outline = true): THREE.Mesh {
   const m = new THREE.Mesh(geo, toon(color));
-  m.castShadow = true;
-  if (outline) m.add(new THREE.Mesh(geo, ink));
+  if (outline) {
+    const h = new THREE.Mesh(geo, hull());
+    h.userData.hull = true;
+    m.add(h);
+  }
+  return m;
+}
+/** Plain unlit colour; gain above 1 makes it glow. */
+export function glow(color: number, gain = 1, extra: THREE.MeshBasicMaterialParameters = {}): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial(extra);
+  m.color.setHex(color).multiplyScalar(gain);
   return m;
 }
 
@@ -32,6 +77,6 @@ export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingCon
   draw(c.getContext('2d')!);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.anisotropy = 8;
   return t;
 }

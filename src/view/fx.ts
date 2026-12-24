@@ -38,7 +38,7 @@ export class Fx {
     scene.add(pts);
     for (let i = 0; i < 4; i++) {
       const m = new THREE.Mesh(
-        new THREE.RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2),
+        new THREE.RingGeometry(0.93, 1, 64).rotateX(-Math.PI / 2),
         new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }),
       );
       m.visible = false;

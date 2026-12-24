@@ -1,15 +1,22 @@
 import * as THREE from 'three';
 import { HOOP_X, POWERS, RIM_Y, hoopX, type PowerId } from '../sim/data';
 import type { GameEvent, GameState, Player } from '../sim/types';
-import { canvasTexture, inked } from './materials';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { canvasTexture, glow, inked } from './materials';
 import { Fx } from './fx';
-import { Hero, TEAM_COLORS } from './hero';
+import { Hero } from './hero';
+import { TEAM_COLORS, theme } from './theme';
 import { World } from './world';
+import { Quality } from './quality';
 
 const FLAMES = [0xffe14d, 0xffa02b, 0xff5a1f, 0xff3a3a];
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export class View {
+  private composer: EffectComposer | null = null;
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(38, 1, 0.1, 260);
@@ -28,27 +35,24 @@ export class View {
   private stageKey = '';
   private v = new THREE.Vector3();
   private w = 1; private h = 1;
-  private ratio = Math.min(devicePixelRatio || 1, 2);
-  private slowFrames = 0;
+  private quality = new Quality();
   private ballSize = 1;
 
   constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
     this.world = new World(this.scene);
     this.fx = new Fx(this.scene);
 
     this.ball = new THREE.Group();
-    this.ball.add(inked(new THREE.SphereGeometry(0.17, 20, 16), 0xf07a2a));
-    const seam = new THREE.MeshBasicMaterial({ color: 0x1c1230 });
+    this.ball.add(inked(new THREE.SphereGeometry(0.17, 24, 18), 0xff8a2b));
+    const seam = glow(0x3a1206);
     for (const r of [[0, 0, 0], [Math.PI / 2, 0, 0], [0, Math.PI / 2, 0]]) {
       const t = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.008, 6, 28), seam);
       t.rotation.set(r[0], r[1], r[2]);
       this.ball.add(t);
     }
     this.scene.add(this.ball);
-    this.ballSpot = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1c1230, transparent: true, opacity: 0.35, depthWrite: false }));
+    this.ballSpot = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20).rotateX(-Math.PI / 2), glow(0xffa04a, 1, { transparent: true, opacity: 0.4, depthWrite: false }));
     this.scene.add(this.ballSpot);
 
     this.marker = new THREE.Group();
@@ -59,9 +63,9 @@ export class View {
     for (const id of Object.keys(POWERS) as PowerId[]) {
       const p = POWERS[id];
       this.icons[id] = canvasTexture(128, 128, (g) => {
-        g.fillStyle = '#1c1230'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill();
+        g.fillStyle = '#050817'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill();
         g.fillStyle = '#' + p.color.toString(16).padStart(6, '0'); g.beginPath(); g.arc(64, 64, 53, 0, 7); g.fill();
-        g.translate(28, 28); g.scale(3, 3); g.fillStyle = '#1c1230'; g.fill(new Path2D(p.icon));
+        g.translate(28, 28); g.scale(3, 3); g.fillStyle = '#050817'; g.fill(new Path2D(p.icon));
       });
     }
     const disc = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.icons.bolt, depthWrite: false }));
@@ -80,9 +84,19 @@ export class View {
   }
 
   resize() {
-    this.w = innerWidth; this.h = innerHeight;
-    this.renderer.setPixelRatio(this.ratio);
+    const c = this.renderer.domElement, { ratio, bloom, mirror } = this.quality.now;
+    this.w = c.clientWidth || innerWidth; this.h = c.clientHeight || innerHeight;
+    this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(this.w, this.h, false);
+    this.world.mirror(mirror);
+    this.composer?.passes.forEach((p) => p.dispose());
+    this.composer?.dispose();
+    const W = Math.round(this.w * ratio), H = Math.round(this.h * ratio);
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }));
+    this.composer.setPixelRatio(1);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    if (bloom) this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), theme.bloom.strength, theme.bloom.radius, theme.bloom.threshold));
+    this.composer.addPass(new OutputPass());
     this.camera.aspect = this.w / this.h;
     this.camera.updateProjectionMatrix();
   }
@@ -221,13 +235,14 @@ export class View {
   }
 
   private draw(dt: number) {
-    // Lower the resolution on phones that cannot keep up.
-    this.slowFrames = Math.max(0, this.slowFrames + (dt > 0.026 ? 1 : -0.5));
-    if (this.slowFrames > 90 && this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.4); this.slowFrames = 0; this.resize(); }
+    if (this.quality.sample(dt)) this.resize();
     this.world.update(dt, this.time);
     this.fx.update(dt);
-    this.fx.mat.uniforms.px.value = (this.h * this.ratio) / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
-    this.renderer.render(this.scene, this.camera);
+    this.fx.mat.uniforms.px.value = (this.h * this.quality.now.ratio) / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+    const cp = this.camera.position;
+    [...this.heroes].filter(Boolean).sort((a, b) => b.root.position.distanceToSquared(cp) - a.root.position.distanceToSquared(cp)).forEach((h, i) => h.setLayer(i + 1));
+    this.stage?.setLayer(1);
+    this.composer!.render(dt);
   }
 
   event(e: GameEvent, s: GameState) {
