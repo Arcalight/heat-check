@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { CHARACTERS, POWERS, isMove } from '../sim/data';
 import type { Player } from '../sim/types';
 import { glow, inked, lightFor, toon } from './materials';
+import { CHARACTER_SHOES, type Shoe } from '../gear';
+import { ShoeKit } from './shoe';
 import { TEAM_COLORS } from './theme';
 
 const TRIM = [0xffffff, 0xffffff];
@@ -15,8 +17,6 @@ const G = {
   shorts: new THREE.CylinderGeometry(0.15, 0.19, 0.34, 14).translate(0, -0.15, 0),
   shin: new THREE.CapsuleGeometry(0.085, 0.26, 4, 10).translate(0, -0.18, 0),
   sock: new THREE.CylinderGeometry(0.095, 0.095, 0.13, 12).translate(0, -0.27, 0),
-  shoe: new THREE.CapsuleGeometry(0.105, 0.17, 4, 10).rotateX(Math.PI / 2).translate(0, -0.4, 0.06),
-  sole: new THREE.CapsuleGeometry(0.108, 0.17, 3, 10).rotateX(Math.PI / 2).scale(1, 0.4, 1).translate(0, -0.46, 0.06),
   torso: new THREE.CapsuleGeometry(0.235, 0.3, 6, 16).scale(1.08, 1, 0.82).translate(0, 0.3, 0),
   stripe: new THREE.CylinderGeometry(0.246, 0.246, 0.07, 18, 1, true).scale(1.08, 1, 0.82).translate(0, 0.27, 0),
   hips: new THREE.CapsuleGeometry(0.2, 0.06, 4, 14).scale(1.12, 0.85, 0.9),
@@ -109,8 +109,15 @@ export class Hero {
   private blink = 2;
   private eyes = new THREE.Group();
 
-  constructor(char: number, team: number) {
+  readonly shoes: Shoe;
+  private kit: ShoeKit;
+  /** The two shoes, for effects that follow the feet. */
+  readonly feet: THREE.Object3D[] = [];
+
+  constructor(char: number, team: number, shoes: Shoe | null = null) {
     lightFor(team);
+    this.shoes = shoes ?? CHARACTER_SHOES[char];
+    this.kit = new ShoeKit(this.shoes);
     const c = CHARACTERS[char], jersey = TEAM_COLORS[team], trim = TRIM[team];
     const limb = (upper: THREE.Mesh, lower: THREE.Mesh[], jointY: number) => {
       const a = new THREE.Group(), b = new THREE.Group();
@@ -128,7 +135,11 @@ export class Hero {
       return l;
     };
     const leg = (side: number) => {
-      const l = limb(inked(G.thigh, c.skin), [inked(G.shin, c.skin), inked(G.sock, 0xffffff, false), inked(G.shoe, c.shoes), inked(G.sole, 0xffffff, false)], -0.38);
+      const l = limb(inked(G.thigh, c.skin), [inked(G.shin, c.skin), inked(G.sock, 0xffffff, false)], -0.38);
+      const shoe = this.kit.shoe();
+      shoe.position.x = side * 0.012; shoe.rotation.y = side * 0.14;
+      l.b.add(shoe);
+      this.feet.push(shoe);
       l.a.add(inked(G.shorts, jersey));
       l.a.position.set(side * 0.13 * c.build, -0.02, 0);
       this.hips.add(l.a);
@@ -198,6 +209,8 @@ export class Hero {
     this.root.add(this.pool);
     lightFor(-1);
   }
+
+  dispose() { this.kit.dispose(); }
 
   /** Draw order: outlines, then the body, nearer players after farther ones. */
   setLayer(n: number) {

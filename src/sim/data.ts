@@ -20,7 +20,6 @@ export interface Character {
   skin: number;
   hair: Hair;
   hairColor: number;
-  shoes: number;
   build: number; // body width multiplier
   tall: number; // body height multiplier
   /** Each stat runs 1 to 5. */
@@ -31,14 +30,14 @@ export interface Character {
 }
 
 export const CHARACTERS: Character[] = [
-  { name: 'Dash', tag: 'Blink and gone', skin: 0x8d5a3b, hair: 'flat', hairColor: 0x1b1420, shoes: 0xffe14d, build: 0.92, tall: 0.96, speed: 5, shot: 3, dunk: 3, guard: 2 },
-  { name: 'Moose', tag: 'Moves the hoop', skin: 0xf0b48c, hair: 'headband', hairColor: 0xb5562a, shoes: 0xff5a4d, build: 1.25, tall: 1.1, speed: 2, shot: 2, dunk: 5, guard: 5 },
-  { name: 'Juno', tag: 'Rain from deep', skin: 0xc98a5e, hair: 'bun', hairColor: 0x3a1d4d, shoes: 0xffffff, build: 0.9, tall: 0.98, speed: 3, shot: 5, dunk: 2, guard: 3 },
-  { name: 'Zig', tag: 'Total showtime', skin: 0xe8a57c, hair: 'mohawk', hairColor: 0x3df2a4, shoes: 0x3df2a4, build: 0.95, tall: 1.0, speed: 4, shot: 3, dunk: 4, guard: 2 },
-  { name: 'Koko', tag: 'Sticky fingers', skin: 0x5e3a28, hair: 'afro', hairColor: 0x24140f, shoes: 0xff7ad9, build: 0.95, tall: 0.97, speed: 4, shot: 3, dunk: 2, guard: 4 },
-  { name: 'Stilts', tag: 'Lives up there', skin: 0xf3c7a2, hair: 'spikes', hairColor: 0xffd23d, shoes: 0x7a5cff, build: 0.88, tall: 1.18, speed: 2, shot: 4, dunk: 4, guard: 4 },
-  { name: 'Remy', tag: 'Does it all', skin: 0x74472f, hair: 'locs', hairColor: 0x2b1a16, shoes: 0x35c9ff, build: 1.0, tall: 1.03, speed: 3, shot: 4, dunk: 4, guard: 3 },
-  { name: 'Pip', tag: 'Small and rude', skin: 0xdfa27a, hair: 'cap', hairColor: 0xff4d6d, shoes: 0x9dff3d, build: 0.95, tall: 0.86, speed: 5, shot: 4, dunk: 1, guard: 3 },
+  { name: 'Dash', tag: 'Blink and gone', skin: 0x8d5a3b, hair: 'flat', hairColor: 0x1b1420, build: 0.92, tall: 0.96, speed: 5, shot: 3, dunk: 3, guard: 2 },
+  { name: 'Moose', tag: 'Moves the hoop', skin: 0xf0b48c, hair: 'headband', hairColor: 0xb5562a, build: 1.25, tall: 1.1, speed: 2, shot: 2, dunk: 5, guard: 5 },
+  { name: 'Juno', tag: 'Rain from deep', skin: 0xc98a5e, hair: 'bun', hairColor: 0x3a1d4d, build: 0.9, tall: 0.98, speed: 3, shot: 5, dunk: 2, guard: 3 },
+  { name: 'Zig', tag: 'Total showtime', skin: 0xe8a57c, hair: 'mohawk', hairColor: 0x3df2a4, build: 0.95, tall: 1.0, speed: 4, shot: 3, dunk: 4, guard: 2 },
+  { name: 'Koko', tag: 'Sticky fingers', skin: 0x5e3a28, hair: 'afro', hairColor: 0x24140f, build: 0.95, tall: 0.97, speed: 4, shot: 3, dunk: 2, guard: 4 },
+  { name: 'Stilts', tag: 'Lives up there', skin: 0xf3c7a2, hair: 'spikes', hairColor: 0xffd23d, build: 0.88, tall: 1.18, speed: 2, shot: 4, dunk: 4, guard: 4 },
+  { name: 'Remy', tag: 'Does it all', skin: 0x74472f, hair: 'locs', hairColor: 0x2b1a16, build: 1.0, tall: 1.03, speed: 3, shot: 4, dunk: 4, guard: 3 },
+  { name: 'Pip', tag: 'Small and rude', skin: 0xdfa27a, hair: 'cap', hairColor: 0xff4d6d, build: 0.95, tall: 0.86, speed: 5, shot: 4, dunk: 1, guard: 3 },
 ];
 
 /** Dribble moves. A swipe or the stick picks one, relative to the hoop you attack. */

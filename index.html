@@ -26,6 +26,7 @@
       <div class="card">
         <h2 id="cname"></h2><p id="ctag"></p>
         <dl id="stats"></dl>
+        <button id="gearbtn">Design shoes &amp; ball</button>
       </div>
       <button id="next" class="arrow" aria-label="Next player">&#9654;</button>
     </section>
@@ -41,6 +42,18 @@
       <button id="codebtn" class="link">Have a code?</button>
     </section>
   </main>
+
+  <section id="gear" class="screen">
+    <div id="gearspin" aria-label="Drag to turn it"></div>
+    <div class="bench">
+      <div class="seg top"><button id="tab-shoe">Shoes</button><button id="tab-ball">Ball</button></div>
+      <div id="gearparts" role="group" aria-label="Part"></div>
+      <div id="gearopts" role="group" aria-label="Choices"></div>
+      <label id="gearnumrow" class="nick" hidden>Your number <input id="gearnum" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+      <div class="gearend"><button id="gearrandom" class="big">Surprise me</button><button id="geardone" class="big hot">Done</button></div>
+    </div>
+    <button id="gearreset" class="link"></button>
+  </section>
 
   <section id="lobby" class="screen panel">
     <h2 id="lobbytitle"></h2>

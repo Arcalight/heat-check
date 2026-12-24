@@ -12,11 +12,12 @@ import { TEAM_COLORS } from './view/theme';
 import { Controls } from './input';
 import { Guest, Host } from './net/room';
 import { cleanProfile, loadProfile, recordResult, saveProfile, type Profile } from './profile';
+import { Designer } from './designer';
 import * as audio from './audio';
 import { updateIfOld } from './update';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-type Screen = 'home' | 'lobby' | 'game' | 'paused' | 'over';
+type Screen = 'home' | 'gear' | 'lobby' | 'game' | 'paused' | 'over';
 type Mode = 'none' | 'solo' | 'host' | 'guest';
 
 // The court has painted lettering, so the font has to arrive first.
@@ -92,6 +93,10 @@ nick.value = profile.name === 'Player' ? '' : profile.name;
 nick.onchange = () => { profile = cleanProfile({ ...profile, name: nick.value }); nick.value = profile.name === 'Player' ? '' : profile.name; saveProfile(profile); };
 nick.onkeydown = (e) => { if (e.key === 'Enter') nick.blur(); };
 
+const designer = new Designer((gear) => { profile = { ...profile, gear }; saveProfile(profile); }, audio.click);
+$('gearbtn').onclick = () => { audio.click(); designer.open(profile.gear, char, CHARACTERS[char].name); show('gear'); };
+$('geardone').onclick = () => { audio.click(); show('home'); };
+
 const update = () => void updateIfOld(() => screen === 'home' && document.activeElement !== nick);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && screen === 'home') update(); });
 
@@ -123,7 +128,7 @@ function begin(m: Mode) {
     if (m === 'solo') { do foe = Math.floor(Math.random() * CHARACTERS.length); while (foe === char); rival = { ...cleanProfile({}), name: CHARACTERS[foe].name }; }
     cur = newMatch({ size: 1, level, human: [true, m === 'host'], chars: [char, foe], seed: (Math.random() * 2 ** 31) | 0, gentle: m === 'solo' && fresh ? 20 : 0 });
     prev = structuredClone(cur);
-    view.setMatch(cur);
+    view.setMatch(cur, [profile.gear, rival.gear]);
   } else { cur = prev = null; snaps = []; offset = null; }
   $('n0').textContent = m === 'guest' ? rival.name : myName();
   $('n1').textContent = m === 'guest' ? myName() : rival.name;
@@ -497,7 +502,7 @@ function runGuest(dt: number) {
   const at = performance.now() - offset - BUFFER;
   while (snaps.length > 2 && snaps[1].at <= at) snaps.shift();
   const [a, b] = snaps;
-  if (!cur) view.setMatch(b.s);
+  if (!cur) view.setMatch(b.s, [rival.gear, profile.gear]);
   prev = a.s;
   cur = b.s;
   for (const n of [a, b]) if (!n.done && (n.at <= at || n === a)) { n.done = true; for (const e of n.ev) onEvent(e, n.s, n.ev); }
@@ -512,7 +517,8 @@ let last = performance.now();
 function loop(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (mode === 'none') view.menu(char, dt);
+  if (screen === 'gear') { designer.tick(dt); view.design(designer.showing, designer.turn, designer.tilt, dt); }
+  else if (mode === 'none') view.menu(char, profile.gear, dt);
   else {
     if (mode === 'guest') runGuest(dt); else runHost(dt);
     if (mode !== 'solo') {
