@@ -23,7 +23,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--amber); out
 /* Home: character on one side, menu on the other. */
 #home { justify-content: space-between; padding: calc(16px + var(--t)) calc(24px + var(--r)) calc(14px + var(--b)) calc(24px + var(--l)); }
 h1 { position: absolute; top: calc(18px + var(--t)); left: calc(24px + var(--l)); font: 800 clamp(27px, 6vh + 8px, 48px)/1 'Unbounded', sans-serif; letter-spacing: -.03em; text-transform: uppercase; }
-h1 span { display: block; } h1 span:first-child { color: var(--pink); } h1 span:last-child { color: var(--cyan); }
+h1 span { display: block; } h1 span:first-child { color: var(--pink); } h1 span:nth-child(2) { color: var(--cyan); }
+#version { display: block; margin-top: 7px; font: 500 12px/1 'Rubik', sans-serif; letter-spacing: 0; text-transform: none; color: var(--soft); }
 .who { align-self: flex-end; width: 56%; display: flex; align-items: center; justify-content: space-between; }
 .arrow { width: 52px; height: 52px; border-radius: 50%; background: var(--glass); border: 2px solid var(--pink); font-size: 17px; flex: none; }
 .card { background: var(--glass); border: 2px solid var(--line); border-radius: 10px; padding: 9px 16px 10px; min-width: 212px; }
