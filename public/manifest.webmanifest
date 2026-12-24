@@ -1,0 +1,1 @@
+{ "name": "Heat Check", "short_name": "Heat Check", "start_url": "./", "display": "fullscreen", "orientation": "any", "background_color": "#1c1230", "theme_color": "#1c1230", "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
