@@ -8,7 +8,7 @@ export const versionIn = (html: string) => /data-v="([^"]+)"/.exec(html)?.[1];
 export async function updateIfOld(idle: () => boolean) {
   const mine = document.getElementById('version')?.dataset.v;
   try {
-    const page = await fetch(location.pathname, { cache: 'reload' });
+    const page = await fetch(location.pathname + location.search, { cache: 'reload' });
     const latest = page.ok ? versionIn(await page.text()) : undefined;
     // Try each version once, so a phone that keeps getting the old page can't restart forever.
     if (!mine || !latest || latest === mine || !idle() || sessionStorage.getItem('hc-update') === latest) return;
