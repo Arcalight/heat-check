@@ -14,30 +14,40 @@ export function toon(color: number): THREE.ShaderMaterial {
   const key = `${team}/${color}`;
   let m = cache.get(key) as THREE.ShaderMaterial | undefined;
   if (m) return m;
-  const t = theme, prop = team < 0;
   const base = new THREE.Color(color);
-  if (!prop) base.lerp(new THREE.Color(t.night).multiplyScalar(1.6), t.sink);
-  m = new THREE.ShaderMaterial({
+  if (team >= 0) base.lerp(new THREE.Color(theme.night).multiplyScalar(1.6), theme.sink);
+  m = shaded(base, null);
+  cache.set(key, m);
+  return m;
+}
+/** A design in its full colours. Unlike a character's own colours it doesn't sink into the night. */
+export const painted = (map: THREE.Texture, bright = 1) => shaded(new THREE.Color(bright, bright, bright), map);
+
+function shaded(base: THREE.Color, map: THREE.Texture | null): THREE.ShaderMaterial {
+  const t = theme, prop = team < 0;
+  return new THREE.ShaderMaterial({
+    defines: map ? { MAP: '' } : {},
     uniforms: {
-      base: { value: base },
+      base: { value: base }, map: { value: map },
       light: { value: new THREE.Color(prop ? t.propEdge : t.team[team]) },
       lo: { value: t.lo }, hi: { value: t.hi }, rim: { value: prop ? 0.25 : t.rim },
     },
-    vertexShader: `varying vec3 n; varying vec3 v;
-      void main(){ vec4 p = modelViewMatrix * vec4(position,1.); n = normalMatrix * normal; v = -p.xyz; gl_Position = projectionMatrix * p; }`,
-    fragmentShader: `uniform vec3 base, light; uniform float lo, hi, rim; varying vec3 n; varying vec3 v;
+    vertexShader: `varying vec3 n; varying vec3 v; varying vec2 q;
+      void main(){ q = uv; vec4 p = modelViewMatrix * vec4(position,1.); n = normalMatrix * normal; v = -p.xyz; gl_Position = projectionMatrix * p; }`,
+    fragmentShader: `uniform vec3 base, light; uniform float lo, hi, rim; uniform sampler2D map; varying vec3 n; varying vec3 v; varying vec2 q;
       void main(){
         vec3 N = normalize(n); float f = 1. - max(0., dot(N, normalize(v)));
         float lit = smoothstep(.02, .10, dot(N, normalize(vec3(-.45,.75,.5))));
         vec3 c = base * mix(lo, hi, lit);
+        #ifdef MAP
+        c *= texture2D(map, q).rgb;
+        #endif
         float side = smoothstep(-.35, .5, dot(N, normalize(vec3(.8,.35,-.1))));
         c += light * rim * smoothstep(.56, .68, f) * (.35 + .65 * side);
         gl_FragColor = vec4(c, 1.);
         #include <colorspace_fragment>
       }`,
   });
-  cache.set(key, m);
-  return m;
 }
 
 function hull(): THREE.MeshBasicMaterial {

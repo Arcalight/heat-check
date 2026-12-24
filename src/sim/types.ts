@@ -16,7 +16,7 @@ export interface Input {
 export const noInput = (): Input => ({ mx: 0, mz: 0, t: false, a: false, b: false });
 
 export type Move = 'spin' | 'cross' | 'stepback' | 'hesi';
-export type Act = 'run' | 'shoot' | 'jump' | 'dunk' | 'hang' | Move | 'steal' | 'shove' | 'stumble' | 'down' | 'frozen';
+export type Act = 'run' | 'shoot' | 'fake' | 'jump' | 'dunk' | 'hang' | Move | 'steal' | 'shove' | 'stumble' | 'down' | 'frozen';
 
 export interface Player {
   id: number;
@@ -68,10 +68,10 @@ export interface Pickup { kind: PowerId; x: number; z: number; t: number }
 
 export type EventKind =
   | 'bounce' | 'rim' | 'pass' | 'jump' | 'shoot' | 'release' | 'perfect' | 'takeoff' | 'score' | 'block' | 'steal'
-  | 'shove' | 'move' | 'ankles' | 'spawn' | 'power' | 'freeze' | 'fire' | 'warm' | 'cold' | 'whistle' | 'buzzer'
+  | 'shove' | 'move' | 'ankles' | 'fake' | 'bit' | 'shatter' | 'spawn' | 'power' | 'freeze' | 'fire' | 'warm' | 'cold' | 'whistle' | 'buzzer'
   | 'overtime' | 'go' | 'shotclock';
 
-export interface GameEvent { k: EventKind; p?: number; n?: number; x?: number; z?: number; s?: string }
+export interface GameEvent { k: EventKind; p?: number; n?: number; x?: number; z?: number; s?: string; /** A dunk from far enough out to show off. */ big?: boolean }
 
 export interface GameState {
   tick: number;
@@ -84,7 +84,10 @@ export interface GameState {
   prev: [{ a: boolean; b: boolean }, { a: boolean; b: boolean }];
   phase: 'tip' | 'live' | 'scored' | 'over';
   phaseT: number;
+  rest: number; // how long play stops after the latest basket
   next: number; // team that gets the ball after a basket
+  how: string; // what kind of basket the last one was
+  broken: number; // team whose winning dunk shattered the backboard, or -1
   clock: number;
   shotClock: number;
   poss: number;

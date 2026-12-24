@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { CHARACTERS, POWERS, isMove } from '../sim/data';
 import type { Player } from '../sim/types';
 import { glow, inked, lightFor, toon } from './materials';
+import { CHARACTER_SHOES, type Shoe } from '../gear';
+import { ShoeKit } from './shoe';
 import { TEAM_COLORS } from './theme';
 
 const TRIM = [0xffffff, 0xffffff];
@@ -15,8 +17,6 @@ const G = {
   shorts: new THREE.CylinderGeometry(0.15, 0.19, 0.34, 14).translate(0, -0.15, 0),
   shin: new THREE.CapsuleGeometry(0.085, 0.26, 4, 10).translate(0, -0.18, 0),
   sock: new THREE.CylinderGeometry(0.095, 0.095, 0.13, 12).translate(0, -0.27, 0),
-  shoe: new THREE.CapsuleGeometry(0.105, 0.17, 4, 10).rotateX(Math.PI / 2).translate(0, -0.4, 0.06),
-  sole: new THREE.CapsuleGeometry(0.108, 0.17, 3, 10).rotateX(Math.PI / 2).scale(1, 0.4, 1).translate(0, -0.46, 0.06),
   torso: new THREE.CapsuleGeometry(0.235, 0.3, 6, 16).scale(1.08, 1, 0.82).translate(0, 0.3, 0),
   stripe: new THREE.CylinderGeometry(0.246, 0.246, 0.07, 18, 1, true).scale(1.08, 1, 0.82).translate(0, 0.27, 0),
   hips: new THREE.CapsuleGeometry(0.2, 0.06, 4, 14).scale(1.12, 0.85, 0.9),
@@ -109,8 +109,15 @@ export class Hero {
   private blink = 2;
   private eyes = new THREE.Group();
 
-  constructor(char: number, team: number) {
+  readonly shoes: Shoe;
+  private kit: ShoeKit;
+  /** The two shoes, for effects that follow the feet. */
+  readonly feet: THREE.Object3D[] = [];
+
+  constructor(char: number, team: number, shoes: Shoe | null = null) {
     lightFor(team);
+    this.shoes = shoes ?? CHARACTER_SHOES[char];
+    this.kit = new ShoeKit(this.shoes);
     const c = CHARACTERS[char], jersey = TEAM_COLORS[team], trim = TRIM[team];
     const limb = (upper: THREE.Mesh, lower: THREE.Mesh[], jointY: number) => {
       const a = new THREE.Group(), b = new THREE.Group();
@@ -128,7 +135,11 @@ export class Hero {
       return l;
     };
     const leg = (side: number) => {
-      const l = limb(inked(G.thigh, c.skin), [inked(G.shin, c.skin), inked(G.sock, 0xffffff, false), inked(G.shoe, c.shoes), inked(G.sole, 0xffffff, false)], -0.38);
+      const l = limb(inked(G.thigh, c.skin), [inked(G.shin, c.skin), inked(G.sock, 0xffffff, false)], -0.38);
+      const shoe = this.kit.shoe();
+      shoe.position.x = side * 0.012; shoe.rotation.y = side * 0.14;
+      l.b.add(shoe);
+      this.feet.push(shoe);
       l.a.add(inked(G.shorts, jersey));
       l.a.position.set(side * 0.13 * c.build, -0.02, 0);
       this.hips.add(l.a);
@@ -199,6 +210,8 @@ export class Hero {
     lightFor(-1);
   }
 
+  dispose() { this.kit.dispose(); }
+
   /** Draw order: outlines, then the body, nearer players after farther ones. */
   setLayer(n: number) {
     if (n === this.layer) return;
@@ -207,7 +220,7 @@ export class Hero {
   }
 
   /** Move toward the pose for what the player is doing now. */
-  update(p: Player, dt: number, time: number, hasBall: boolean, ballY: number, cheer: boolean) {
+  update(p: Player, dt: number, time: number, hasBall: boolean, ballY: number, cheer: number, since = 0) {
     const speed = Math.hypot(p.vx, p.vz);
     this.phase += dt * (4 + speed * 1.75);
     const t: Pose = { ...REST };
@@ -273,6 +286,14 @@ export class Hero {
         t.aLx = p.used ? -2.2 : -2.5; t.eL = -0.8; t.aLz = -0.05;
         t.lL = -0.15; t.lR = 0.12; t.kL = t.kR = 0.35; t.lean = -0.05; t.nod = -0.25; rate = 22;
         break;
+      case 'fake': {
+        // Up on the toes with the ball high, then straight back down.
+        const up = p.actT < p.actDur * 0.4;
+        t.aRx = up ? -2.6 : -1.1; t.eR = up ? -0.9 : -1.3; t.aRz = 0.05;
+        t.aLx = up ? -2.5 : -1.1; t.eL = up ? -0.8 : -1.2; t.aLz = -0.05;
+        t.lL = t.lR = up ? -0.1 : -0.55; t.kL = t.kR = up ? 0.15 : 1; t.y = up ? 0.07 : -0.14; t.nod = -0.3; t.lean = up ? -0.05 : 0.2; rate = 32;
+        break;
+      }
       case 'jump':
         t.aLx = t.aRx = -2.95; t.eL = t.eR = -0.08; t.aLz = 0.12; t.aRz = -0.12;
         t.lL = -0.5; t.kL = 1.1; t.lR = 0.1; t.kR = 0.5; t.nod = -0.35;
@@ -307,8 +328,27 @@ export class Hero {
       case 'frozen': t.aLx = -0.8; t.aRx = -1.4; t.lL = -0.5; t.lR = 0.3; break;
     }
     if (cheer && p.act === 'run') {
-      const b = Math.abs(Math.sin(time * 8));
-      t.aRx = -2.9; t.eR = -0.2 - b * 0.5; t.aLx = -2.6 + b * 0.4; t.aLz = 0.35;
+      const b = Math.abs(Math.sin(time * 8)), w = Math.sin(time * 9);
+      switch (cheer) {
+        case 2: // flex
+          t.aLx = t.aRx = -0.15; t.aLz = 1.45; t.aRz = -1.45; t.eL = t.eR = -2.1 - b * 0.3;
+          t.lean = -0.12; t.nod = -0.15; t.y = -0.05 - b * 0.05; t.lL = -0.4; t.lR = -0.4; t.kL = t.kR = 0.7; rate = 20;
+          break;
+        case 3: // roar with the arms wide
+          t.aLx = t.aRx = -0.9 + w * 0.12; t.aLz = 1.5; t.aRz = -1.5; t.eL = t.eR = -0.15; t.lean = -0.38; t.nod = -0.45; t.y = b * 0.12;
+          break;
+        case 4: { // back flip, then arms up
+          const k = Math.min(1, Math.max(0, (since - 0.75) / 0.6));
+          flip = -k * k * (3 - 2 * k) * Math.PI * 2; sink = -Math.sin(k * Math.PI) * 1.1;
+          if (k > 0 && k < 1) { t.lL = t.lR = -1.7; t.kL = t.kR = 1.9; t.aLx = t.aRx = -1.2; rate = 24; } else { t.aLx = t.aRx = -2.9; t.aLz = 0.5; t.aRz = -0.5; }
+          break;
+        }
+        case 5: // dance
+          t.roll = w * 0.28; t.twist = -w * 0.5; t.y = -0.1 - b * 0.1; t.aLx = -1.5 + w * 0.9; t.aRx = -1.5 - w * 0.9; t.eL = t.eR = -1.5;
+          t.lL = -0.4 + w * 0.25; t.lR = -0.4 - w * 0.25; t.kL = t.kR = 0.75; rate = 24;
+          break;
+        default: t.aRx = -2.9; t.eR = -0.2 - b * 0.5; t.aLx = -2.6 + b * 0.4; t.aLz = 0.35;
+      }
     }
 
     const f = 1 - Math.exp(-rate * dt), q = this.pose;

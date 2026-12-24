@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { HOOP_X, POWERS, RIM_Y, hoopX, type PowerId } from '../sim/data';
 import type { GameEvent, GameState, Player } from '../sim/types';
+import { timeScale } from '../sim/sim';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { NO_MIRROR, canvasTexture, glow, inked } from './materials';
+import { NO_MIRROR, canvasTexture, glow, lightFor } from './materials';
+import { PALETTE, TRAILS, type BallLook, type Gear, type Shoe } from '../gear';
+import { BallKit, ShoeKit } from './shoe';
 import { Fx } from './fx';
 import { Hero } from './hero';
 import { TEAM_COLORS, theme } from './theme';
@@ -24,7 +27,10 @@ export class View {
   private world: World;
   private fx: Fx;
   private heroes: Hero[] = [];
+  private balls = new BallKit();
   private ball: THREE.Group;
+  private gear: Gear[] = [];
+  private studio: { key: string; root: THREE.Group; drop: () => void } | null = null;
   private ballSpot: THREE.Mesh;
   private marker: THREE.Group;
   private pickup = new THREE.Group();
@@ -45,14 +51,7 @@ export class View {
     this.world = new World(this.scene);
     this.fx = new Fx(this.scene);
 
-    this.ball = new THREE.Group();
-    this.ball.add(inked(new THREE.SphereGeometry(0.17, 24, 18), 0xff8a2b));
-    const seam = glow(0x3a1206);
-    for (const r of [[0, 0, 0], [Math.PI / 2, 0, 0], [0, Math.PI / 2, 0]]) {
-      const t = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.008, 6, 28), seam);
-      t.rotation.set(r[0], r[1], r[2]);
-      this.ball.add(t);
-    }
+    this.ball = this.balls.root;
     this.scene.add(this.ball);
     this.ballSpot = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20).rotateX(-Math.PI / 2), glow(0xffa04a, 1, { transparent: true, opacity: 0.4, depthWrite: false }));
     this.scene.add(this.ballSpot);
@@ -103,13 +102,18 @@ export class View {
     this.camera.updateProjectionMatrix();
   }
 
-  setMatch(s: GameState | null) {
-    for (const h of this.heroes) this.scene.remove(h.root);
+  /** gear holds each player's own designs, in player order. */
+  setMatch(s: GameState | null, gear: Gear[] = []) {
+    for (const h of this.heroes) { this.scene.remove(h.root); h.dispose(); }
+    for (const h of this.world.hoops) h.broken = false;
     this.heroes = [];
-    if (this.stage) { this.scene.remove(this.stage.root); this.stage = null; this.stageKey = ''; }
+    this.gear = gear;
+    this.balls.clear();
+    this.closeStudio();
+    if (this.stage) { this.scene.remove(this.stage.root); this.stage.dispose(); this.stage = null; this.stageKey = ''; }
     if (!s) return;
     for (const p of s.players) {
-      const h = new Hero(p.char, p.team);
+      const h = new Hero(p.char, p.team, gear[p.id]?.shoe);
       this.heroes[p.id] = h;
       this.scene.add(h.root);
     }
@@ -121,13 +125,15 @@ export class View {
     return { x: (this.v.x * 0.5 + 0.5) * this.w, y: (-this.v.y * 0.5 + 0.5) * this.h };
   }
 
-  /** Menu shot: one character on the court with the skyline behind. */
-  menu(char: number, dt: number) {
+  /** Menu shot: one character on the court with the skyline behind. stand is the point on screen between their feet. */
+  menu(char: number, gear: Gear, stand: { x: number; y: number }, dt: number) {
     this.time += dt;
-    const key = String(char);
+    this.closeStudio();
+    this.balls.wear(gear.ball);
+    const key = JSON.stringify([char, gear.shoe]);
     if (key !== this.stageKey) {
-      if (this.stage) this.scene.remove(this.stage.root);
-      this.stage = new Hero(char, 0);
+      if (this.stage) { this.scene.remove(this.stage.root); this.stage.dispose(); }
+      this.stage = new Hero(char, 0, gear.shoe);
       this.stageKey = key;
       this.scene.add(this.stage.root);
       this.fx.burst(0, 1.1, 0, 22, FLAMES, 4, { life: 0.5, g: 2 });
@@ -136,19 +142,64 @@ export class View {
     const p = { id: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, act: 'run', face: 0.25 + Math.sin(T * 0.6) * 0.35, power: null } as unknown as Player;
     const y = 0.17 + Math.abs(Math.sin(T * 5)) * 0.85;
     this.stage!.root.position.set(0, 0, 0);
-    this.stage!.update(p, dt, T, true, y, false);
+    this.stage!.update(p, dt, T, true, y, 0);
     this.ball.visible = true;
     this.ball.position.set(-Math.cos(p.face) * 0.38 + Math.sin(p.face) * 0.3, y, Math.sin(p.face) * 0.38 + Math.cos(p.face) * 0.3);
     this.ball.rotation.x += dt * 5;
     this.ballSpot.position.set(this.ball.position.x, 0.02, this.ball.position.z);
     this.marker.visible = this.pickup.visible = false;
-    const tall = this.w < this.h;
-    // Shift the view so the character clears the panel: up in portrait, left in landscape.
-    this.camera.fov = tall ? 40 : 34;
-    this.camera.position.set(tall ? 0 : 0.95, 1.7, tall ? 6.6 : 4.9);
-    this.camera.lookAt(tall ? 0 : 0.95, tall ? 0.15 : 1.15, 0);
+    // Stand the whole character, shoes and all, on top of the card at this phone's size.
+    const tall = this.w < this.h, top = tall ? 96 : 8;
+    this.camera.fov = 36;
+    const scale = Math.max(40, stand.y - top) / 2.65; // pixels per metre
+    const cx = (this.w / 2 - stand.x) / scale, cy = (stand.y - this.h / 2) / scale;
+    this.camera.position.set(cx, 1.7, this.h / (2 * Math.tan(Math.PI / 10) * scale));
+    this.camera.lookAt(cx, cy, 0);
     this.camera.updateProjectionMatrix();
     this.draw(dt);
+  }
+
+  /** Close-up of a design, turned by the player's finger. */
+  design(what: { shoe: Shoe } | { ball: BallLook }, turn: number, tilt: number, dt: number) {
+    this.time += dt;
+    if (this.stage) { this.scene.remove(this.stage.root); this.stage.dispose(); this.stage = null; this.stageKey = ''; }
+    const key = JSON.stringify(what);
+    if (key !== this.studio?.key) {
+      this.closeStudio();
+      const root = new THREE.Group();
+      let drop: () => void;
+      lightFor(-1);
+      if ('shoe' in what) {
+        const kit = new ShoeKit(what.shoe, false);
+        for (const side of [1, -1]) { const s = kit.shoe(); s.position.set(side * 0.19, 0.36, -0.12 - side * 0.09); root.add(s); }
+        root.scale.setScalar(3);
+        drop = () => kit.dispose();
+      } else {
+        const kit = new BallKit(false);
+        kit.wear(what.ball);
+        root.add(kit.root);
+        root.scale.setScalar(4.6);
+        drop = () => kit.clear();
+      }
+      this.scene.add(root);
+      this.studio = { key, root, drop };
+    }
+    this.studio!.root.position.set(0, 1.35, 0);
+    this.studio!.root.rotation.set(tilt, turn, 0, 'XYZ');
+    this.ball.visible = this.ballSpot.visible = this.marker.visible = this.pickup.visible = false;
+    const tall = this.w < this.h;
+    this.camera.fov = 34;
+    this.camera.position.set(tall ? 0 : 1.05, 1.9, tall ? 9.6 : 5.1);
+    this.camera.lookAt(tall ? 0 : 1.05, tall ? -0.15 : 1.3, 0);
+    this.camera.updateProjectionMatrix();
+    this.draw(dt);
+  }
+  private closeStudio() {
+    if (!this.studio) return;
+    this.scene.remove(this.studio.root);
+    this.studio.drop();
+    this.studio = null;
+    this.ballSpot.visible = true;
   }
 
   frame(prev: GameState, s: GameState, alpha: number, dt: number, me: number) {
@@ -161,11 +212,20 @@ export class View {
       const k = jump ? 1 : alpha;
       h.root.position.set(mix(q.x, p.x, k), mix(q.y, p.y, k), mix(q.z, p.z, k));
       const has = b.mode === 'held' && b.holder === p.id;
-      const cheer = (s.phase === 'scored' && s.next !== p.team && s.phaseT < 1.1) || (s.phase === 'over' && s.score[p.team] > s.score[1 - p.team]);
-      h.update(p, dt, T, has, b.y, cheer);
-      if (has && (p.act === 'shoot' || p.act === 'dunk')) hold = h;
+      // Whoever dunked has their own celebration.
+      const won = s.phase === 'over' && s.score[p.team] > s.score[1 - p.team], showy = s.how === 'dunk' && b.last === p.id;
+      const cheer = won || (s.phase === 'scored' && s.next !== p.team && s.phaseT < (showy ? s.broken >= 0 ? 9 : 1.6 : 1.1)) ? (showy ? 2 + (p.style % 4) : 1) : 0;
+      h.update(p, dt, T, has, b.y, cheer, won ? 9 : s.phaseT);
+      if (has && (p.act === 'shoot' || p.act === 'fake' || p.act === 'dunk')) hold = h;
       if (p.fire > 0) for (let i = 0; i < 2; i++)
         this.fx.one(h.root.position.x + (Math.random() - 0.5) * 0.6, h.root.position.y + Math.random() * 1.7, h.root.position.z + (Math.random() - 0.5) * 0.6, 0, 1.6 + Math.random() * 1.6, 0, FLAMES[Math.floor(Math.random() * 4)], { size: 0.3, life: 0.45, g: -1 });
+      const trail = TRAILS[h.shoes.trail];
+      if (trail !== 'Off' && p.y < 0.6 && Math.hypot(p.vx, p.vz) > 3.5) {
+        h.feet[Math.floor(T * 60) % 2].getWorldPosition(this.v);
+        const c = PALETTE[h.shoes.sole].hex;
+        if (trail === 'Streak') this.fx.one(this.v.x, 0.12 + p.y, this.v.z, 0, 0, 0, c, { size: 0.24, life: 0.4, g: 0 });
+        else if (Math.random() < 0.5) this.fx.one(this.v.x, 0.1 + p.y, this.v.z, (Math.random() - 0.5) * 2, 1 + Math.random() * 1.6, (Math.random() - 0.5) * 2, c, { size: 0.13, life: 0.45, g: 5 });
+      }
       if (p.power === 'bolt' && Math.hypot(p.vx, p.vz) > 4) this.fx.one(h.root.position.x, 0.3 + Math.random() * 1.4, h.root.position.z, 0, 0, 0, 0xffe14d, { size: 0.16, life: 0.35, g: 0 });
     }
 
@@ -183,6 +243,9 @@ export class View {
     if (hold) bp.y += (this.ballSize - 1) * 0.15;
     this.ballSpot.position.set(bp.x, 0.02, bp.z);
     const owner = b.last >= 0 ? s.players[b.last] : null;
+    // The ball belongs to whoever touched it last, and looks like it.
+    this.balls.wear(this.gear[b.last]?.ball ?? null);
+    this.world.hoops.forEach((h, side) => { h.broken = s.broken === side; h.slow = timeScale(s); });
     if (b.mode === 'shot' || hold) {
       const hot = owner && owner.fire > 0, gold = b.gold || (owner && owner.power === 'gold');
       this.fx.one(bp.x, bp.y, bp.z, 0, 0, 0, gold ? 0xffd23d : hot ? FLAMES[Math.floor(Math.random() * 4)] : 0xfff3dc, { size: hot || gold ? 0.36 : 0.17, life: hot || gold ? 0.5 : 0.28, g: hot ? -2 : 0 });
@@ -264,6 +327,8 @@ export class View {
           fx.ring(hx, RIM_Y, 0, 0xffffff, 3.4);
           fx.ring(hx, 0.05, 0, TEAM_COLORS[side], 4.5);
           fx.burst(hx, RIM_Y, 0, 60, [0xffffff, TEAM_COLORS[side], 0xffc53d], 9, { size: 0.2 });
+          if (e.big) for (let i = 0; i < 90; i++) // confetti from above
+            fx.one(hx * 0.8 + (Math.random() - 0.5) * 9, 4.5 + Math.random() * 3, (Math.random() - 0.5) * 7, (Math.random() - 0.5) * 2, -0.5, (Math.random() - 0.5) * 2, [0xffffff, TEAM_COLORS[side], 0xffc53d, 0x8dff7a][i % 4], { size: 0.13, life: 1.4 + Math.random() * 1.2, g: 1.6, drag: 0.7 });
         } else fx.burst(hx, RIM_Y - 0.3, 0, e.s === 'three' ? 44 : 20, [0xffffff, TEAM_COLORS[side], 0xffc53d], e.s === 'three' ? 7 : 4, { size: 0.16 });
         break;
       }
@@ -272,6 +337,9 @@ export class View {
       case 'block': this.shake = 0.6; fx.burst(p!.x, p!.y + 2.4, p!.z, 26, [0xffffff, 0x7be7ff], 7); break;
       case 'steal': fx.burst(p!.x, 1, p!.z, 14, [0xffffff, 0xffc53d], 4, { life: 0.4 }); break;
       case 'shove': this.shake = Math.max(this.shake, 0.4); fx.burst(e.x!, 1.1, e.z!, 18, [0xffffff, 0xffc53d, 0xff6a2b], 6, { life: 0.45 }); break;
+      case 'fake': fx.burst(p!.x, 0.1, p!.z, 8, [0xfff3dc], 2, { life: 0.3 }); break;
+      case 'bit': fx.ring(e.x!, 0.05, e.z!, 0xffffff, 1.8); break;
+      case 'shatter': this.shake = 1.6; fx.ring(e.x!, RIM_Y, 0, 0xffffff, 6); fx.burst(e.x!, RIM_Y + 0.4, 0, 90, [0xffffff, 0xc4d2ff, 0x7be7ff], 8, { size: 0.12, life: 1.2 }); this.world.excite = 1.6; break;
       case 'move': fx.burst(p!.x, 0.1, p!.z, 12, [0xfff3dc, TEAM_COLORS[p!.team]], 3, { life: 0.4 }); break;
       case 'ankles': fx.ring(e.x!, 0.05, e.z!, 0xffffff, 2.2); fx.burst(e.x!, 0.2, e.z!, 22, [0xffffff, 0xffc53d], 4, { life: 0.5 }); this.world.excite = Math.min(1.6, this.world.excite + 0.8); break;
       case 'spawn': fx.burst(e.x!, 0.8, e.z!, 24, [POWERS[e.s as PowerId].color, 0xffffff], 5, { life: 0.6 }); break;

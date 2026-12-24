@@ -10,7 +10,7 @@ body { font: 500 16px/1.35 'Rubik', sans-serif; color: #fff; user-select: none; 
 [hidden] { display: none !important; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .screen { position: fixed; inset: 0; display: none; }
-body[data-screen=home] #home, body[data-screen=game] #game, body[data-screen=over] #over, body[data-screen=lobby] #lobby, body[data-screen=paused] #paused { display: flex; }
+body[data-screen=home] #home, body[data-screen=gear] #gear, body[data-screen=game] #game, body[data-screen=over] #over, body[data-screen=lobby] #lobby, body[data-screen=paused] #paused { display: flex; }
 body[data-screen=paused] #game, body[data-screen=over] #hud { display: flex; }
 
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
@@ -44,6 +44,13 @@ input::placeholder { color: var(--soft); }
 .seg button { flex: 1; min-height: 44px; padding: 11px 4px; font-size: 14px; font-weight: 600; border-radius: 6px; }
 .seg button[aria-pressed=true] { background: var(--cyan); color: var(--night); }
 #codebtn { padding: 10px; margin: -6px 0; min-height: 44px; text-shadow: 0 1px 4px var(--night); }
+
+/* Sound on or off: on the menu and the pause screen. */
+.speaker { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 13px 0 10px; border-radius: 10px; background: var(--glass); border: 2px solid var(--line); font-weight: 600; font-size: 14px; }
+.row { display: flex; align-items: center; gap: 18px; }
+.speaker svg { width: 24px; fill: currentColor; } .speaker .waves, .speaker .cross { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.speaker.off { color: var(--soft); } .speaker.off .waves, .speaker:not(.off) .cross { display: none; }
+#sound { position: absolute; z-index: 1; top: calc(10px + var(--t)); right: calc(14px + var(--r)); }
 
 /* Panels */
 .panel { flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; background: rgba(5, 8, 23, .88); text-align: center; z-index: 5; }
@@ -104,11 +111,12 @@ table { border-spacing: 14px 3px; font-size: 15px; } th { font-weight: 600; } td
 
 @media (orientation: portrait) {
   #home { flex-direction: column; justify-content: flex-end; gap: 14px; padding-left: 20px; padding-right: 20px; }
+  #sound { top: calc(60px + var(--t)); }
   h1 { left: 0; right: 0; text-align: center; font-size: 37px; } h1 span { display: inline; }
   .who { width: 100%; align-self: auto; } .menu { width: 100%; max-width: 420px; }
   #hud { top: calc(62px + var(--t)); } #zone, #pad { top: 120px; }
   .side span { max-width: 84px; } #call { top: calc(172px + var(--t)); } #powers { display: flex; }
-  #btna { bottom: calc(96px + var(--b)); right: 18px; } #btnb { bottom: calc(24px + var(--b)); right: 118px; }
+  #btna { bottom: calc(96px + var(--b)); right: 18px; } #btnb { bottom: calc(18px + var(--b)); right: 92px; }
   #hint { left: 6%; max-width: none; top: calc(114px + var(--t)); bottom: auto; white-space: normal; width: 88%; text-align: center; }
   #invite { flex-direction: column; }
 }
@@ -120,3 +128,27 @@ table { border-spacing: 14px 3px; font-size: 15px; } th { font-weight: 600; } td
 }
 @media (hover: hover) and (pointer: fine) { .big:hover, .arrow:hover { filter: brightness(1.08); } }
 @media (prefers-reduced-motion: reduce) { #call.go { animation-name: fade; } @keyframes fade { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } } #spin { animation-duration: 3s; } }
+
+/* Shoe and ball designer: the design on one side, the choices on the other. */
+.extras { display: grid; grid-template-columns: 1.35fr 1fr; align-items: center; gap: 8px; } .extras #codebtn { margin: 0; padding: 10px 0; font-size: 15px; }
+#gearbtn { min-height: 46px; background: var(--glass); border-radius: 8px; border: 2px solid var(--amber); font-weight: 600; font-size: 14px; }
+#gear { justify-content: flex-end; align-items: center; padding: calc(10px + var(--t)) calc(16px + var(--r)) calc(10px + var(--b)) calc(16px + var(--l)); }
+#gearspin { position: absolute; inset: 0; touch-action: none; }
+.bench { position: relative; width: min(380px, 47%); display: grid; gap: 8px; }
+.seg.top { border-top: 2px solid var(--cyan); border-radius: 10px; } .seg.top button { font: var(--display); font-size: 21px; }
+#gearparts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+#gearparts button { min-height: 40px; border-radius: 8px; background: var(--glass); border: 2px solid var(--line); font-weight: 600; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+#gearparts i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #fff; flex: none; }
+#gearparts [aria-pressed=true] { border-color: var(--amber); color: var(--amber); }
+#gearopts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; background: var(--glass); border: 2px solid var(--line); border-radius: 10px; padding: 8px; min-height: 140px; align-content: center; }
+#gearopts[data-show=color] { grid-template-columns: repeat(7, 1fr); } #gearopts[data-show=words] { grid-template-columns: repeat(3, 1fr); } #gearopts[data-show=logo] { grid-template-columns: repeat(6, 1fr); } #gearopts:has(+ #gearnumrow:not([hidden])) { min-height: 0; }
+#gearopts button { min-height: 48px; border-radius: 8px; background: #17204c; border: 2px solid #2b3a86; font-weight: 600; font-size: 14px; }
+#gearopts[data-show=pattern] button { min-height: 38px; font-size: 12px; line-height: 1.1; padding: 0 0 2px; overflow: hidden; } #gearopts canvas { display: block; width: 100%; height: 22px; object-fit: cover; margin-bottom: 1px; }
+#gearopts button[aria-pressed=true] { border-color: #fff; box-shadow: 0 0 0 2px var(--night), 0 0 0 4px #fff; }
+#gearopts svg { width: 28px; display: block; margin: auto; fill: #fff; }
+.gearend { display: flex; gap: 8px; } .gearend .big { flex: 1; padding: 10px; font-size: 22px; }
+#gearreset { position: absolute; left: calc(16px + var(--l)); bottom: calc(6px + var(--b)); min-height: 44px; text-shadow: 0 1px 4px var(--night); }
+@media (orientation: portrait) {
+  #gear { align-items: flex-end; justify-content: center; } .bench { width: 100%; max-width: 440px; }
+  #gearreset { left: 50%; transform: translateX(-50%); bottom: auto; top: calc(10px + var(--t)); }
+}

@@ -1,7 +1,7 @@
 import { COURT, DT, LEVELS, CHARACTERS, hoopX } from './data';
 import type { GameState, Input, Player } from './types';
 import { noInput } from './types';
-import { BEST_RELEASE, dist, dunkRange, nearestFoe, openTeammate, rand } from './sim';
+import { BEST_RELEASE, TAP, dist, dunkRange, nearestFoe, openTeammate, rand } from './sim';
 
 /** Chance of something that happens `rate` times a second happening this tick. */
 const chance = (s: GameState, rate: number) => rand(s) < rate * DT;
@@ -56,7 +56,9 @@ export function think(s: GameState, p: Player): Input {
     else if (d < 6) shoot = chance(s, 1);
     if (s.shotClock < 2.5 || s.clock < 1.2) shoot = shoot || chance(s, 8);
     if (shoot) {
-      p.ai.rel = Math.max(0.12, BEST_RELEASE + (rand(s) + rand(s) - 1) * L.timing);
+      // Guarded closely, sometimes only pretend.
+      const pretend = fd < 1.9 && s.shotClock > 3 && s.clock > 2 && rand(s) < L.fake;
+      p.ai.rel = pretend ? TAP / 2 : Math.max(TAP + 0.04, BEST_RELEASE + (rand(s) + rand(s) - 1) * L.timing);
       i.a = true;
       return i;
     }
@@ -114,7 +116,9 @@ export function think(s: GameState, p: Player): Input {
   i.t = d > 2.2 && p.turbo > 0.3;
   const md = dist(man, p);
   if (onBall && s.clock < s.calm) {
-    if ((man.act === 'shoot' || man.act === 'dunk') && md < 2.1 && man.actT > 0.08) i.a = chance(s, L.jump);
+    const maybe = man.act === 'fake' || (man.act === 'shoot' && man.actT < TAP);
+    if (maybe && md < 2.1) i.a = chance(s, L.bite);
+    else if ((man.act === 'shoot' || man.act === 'dunk') && md < 2.1 && man.actT > 0.08) i.a = chance(s, L.jump);
     else if (md < 1.35 && p.cool <= 0 && man.act === 'run') {
       if (chance(s, L.shove) && p.turbo > 0.4) { i.b = true; i.t = true; }
       else if (chance(s, L.steal)) { i.b = true; i.t = false; }

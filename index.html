@@ -20,6 +20,7 @@
   <canvas id="view"></canvas>
 
   <main id="home" class="screen">
+    <button id="sound" class="speaker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9z"></path><path class="waves" d="M15.500 8.500a5 5 0 010 7M18 5.500a9 9 0 010 13"></path><path class="cross" d="M16 9l6 6M22 9l-6 6"></path></svg><span></span></button>
     <h1><span>Heat</span> <span>Check</span> <small id="version" data-v="%VERSION%">Version %VERSION%</small></h1>
     <section class="who">
       <button id="prev" class="arrow" aria-label="Previous player">&#9664;</button>
@@ -38,9 +39,21 @@
         <button id="solo" class="big">Play solo</button>
         <div id="levels" class="seg" role="group" aria-label="Difficulty"></div>
       </div>
-      <button id="codebtn" class="link">Have a code?</button>
+      <div class="extras"><button id="gearbtn">Design shoes &amp; ball</button><button id="codebtn" class="link">Have a code?</button></div>
     </section>
   </main>
+
+  <section id="gear" class="screen">
+    <div id="gearspin" aria-label="Drag to turn it"></div>
+    <div class="bench">
+      <div class="seg top"><button id="tab-shoe">Shoes</button><button id="tab-ball">Ball</button></div>
+      <div id="gearparts" role="group" aria-label="Part"></div>
+      <div id="gearopts" role="group" aria-label="Choices"></div>
+      <label id="gearnumrow" class="nick" hidden>Your number <input id="gearnum" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+      <div class="gearend"><button id="gearrandom" class="big">Surprise me</button><button id="geardone" class="big hot">Done</button></div>
+    </div>
+    <button id="gearreset" class="link"></button>
+  </section>
 
   <section id="lobby" class="screen panel">
     <h2 id="lobbytitle"></h2>
@@ -66,8 +79,8 @@
       <div id="power" class="chip" hidden><svg viewBox="0 0 24 24"><path></path></svg><span></span><i></i></div>
       <div id="bigball" class="chip" hidden><svg viewBox="0 0 24 24"><path></path></svg><span></span><i></i></div>
     </div>
-    <div id="call" aria-live="polite"></div>
     <div id="me"><b id="verdict"></b><i id="meter"><u></u></i><i id="turbo"></i></div>
+    <div id="call" aria-live="polite"></div>
     <div id="tohoop" class="edge" hidden><svg viewBox="0 0 24 24"><path d="M8 3l9 9-9 9-3-3 6-6-6-6z"></path></svg></div>
     <div id="topower" class="edge" hidden><svg viewBox="0 0 24 24"><path></path></svg></div>
     <div id="zone"></div>
@@ -83,15 +96,17 @@
     <h2 id="pausetitle">Paused</h2>
     <ul class="how">
       <li><b>Move</b> with your left thumb. Push further for turbo.</li>
-      <li><b>Shoot</b> with the big button. Let go at the top of the jump.</li>
+      <li><b>Shoot</b> by holding the big button. Let go at the top of the jump. A quick tap is a pump fake.</li>
       <li><b>Dunk</b> by shooting while you run at the hoop with turbo.</li>
       <li><b>Dribble</b> by swiping your right thumb. At the hoop spins, across crosses over, away steps back. Tap Dribble while standing still to hesitate.</li>
       <li><b>Steal</b> on defense. With turbo it is a shove. Miss, and a move can break your ankles.</li>
-      <li>Hit <b>3 in a row</b> and you catch fire until you miss.</li>
+      <li>Hit <b>3 in a row</b> and you catch fire for 20 seconds, or until you miss.</li>
     </ul>
     <button id="resume" class="big hot">Play</button>
-    <button id="mute" class="link"></button>
-    <button id="quit" class="link">Leave game</button>
+    <div class="row">
+      <button id="mute" class="speaker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9z"></path><path class="waves" d="M15.500 8.500a5 5 0 010 7M18 5.500a9 9 0 010 13"></path><path class="cross" d="M16 9l6 6M22 9l-6 6"></path></svg><span></span></button>
+      <button id="quit" class="link">Leave game</button>
+    </div>
   </section>
 
   <section id="over" class="screen panel">
