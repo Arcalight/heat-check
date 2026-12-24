@@ -385,7 +385,6 @@ function loop(now: number) {
   }
   requestAnimationFrame(loop);
 }
-addEventListener('resize', () => view.resize());
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
