@@ -235,7 +235,10 @@ export class View {
   }
 
   private draw(dt: number) {
-    if (this.quality.sample(dt)) this.resize();
+    // iPhones report the old size for a while after turning, and don't always say when it changes,
+    // so compare against the canvas itself on every frame.
+    const c = this.renderer.domElement;
+    if (this.quality.sample(dt) || c.clientWidth !== this.w || c.clientHeight !== this.h) this.resize();
     this.world.update(dt, this.time);
     this.fx.update(dt);
     this.fx.mat.uniforms.px.value = (this.h * this.quality.now.ratio) / (2 * Math.tan((this.camera.fov * Math.PI) / 360));

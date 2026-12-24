@@ -1,1 +1,14 @@
-{ "name": "Heat Check", "short_name": "Heat Check", "start_url": "./", "display": "fullscreen", "orientation": "any", "background_color": "#050817", "theme_color": "#050817", "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
+{
+  "name": "Heat Check",
+  "short_name": "Heat Check",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#050817",
+  "theme_color": "#050817",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
