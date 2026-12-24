@@ -140,9 +140,11 @@ function keepAwake() {
 }
 
 // ---------- First game: each tip waits for its moment and goes away once done ----------
-interface Lesson { id: string; text: string; when: (s: GameState, p: Player, has: boolean) => boolean }
+interface Lesson { id: string; text: string; when: (s: GameState, p: Player, has: boolean) => boolean; seen?: number }
 let lessons: Lesson[] = [];
 let walked = 0;
+let shownAt = 0; // when the tip on screen was last drawn
+const TIP_MS = 8000; // enough to read it, then it stops nagging
 function makeLessons(): Lesson[] {
   walked = 0;
   const touch = matchMedia('(pointer: coarse)').matches, hoop = mode === 'guest' ? 'blue' : 'pink';
@@ -166,10 +168,14 @@ function learn(e: GameEvent) {
   if (e.k === 'takeoff') learned('dunk');
 }
 function teach(s: GameState, p: Player, i: Input, has: boolean) {
-  if (!lessons.length) return;
+  if (!lessons.length) return text('hint', '');
   if (Math.hypot(i.mx, i.mz) > 0.3 && ++walked > 45) learned('move');
   if (i.b && !has) learned('steal');
-  text('hint', s.phase === 'live' || s.phase === 'tip' ? lessons.find((l) => l.when(s, p, has))?.text ?? '' : '');
+  const tip = s.phase === 'live' || s.phase === 'tip' ? lessons.find((l) => l.when(s, p, has)) : undefined, now = performance.now();
+  if (tip) tip.seen = (tip.seen ?? 0) + Math.min(100, now - shownAt);
+  shownAt = now;
+  text('hint', tip?.text ?? '');
+  if (tip && tip.id !== 'move' && tip.seen! > TIP_MS) learned(tip.id);
 }
 
 // ---------- Playing a friend ----------
@@ -209,7 +215,7 @@ function openRoom() {
 $('share').onclick = async () => {
   const b = $('share');
   try {
-    if (navigator.share) await navigator.share({ title: 'Heat Check', text: `${profile.name} wants a 1v1. Tap to play:`, url: link });
+    if (navigator.share) await navigator.share({ title: 'Heat Check', text: `${myName()} wants a 1v1. Tap to play:`, url: link });
     else { await navigator.clipboard.writeText(link); b.textContent = 'Link copied'; setTimeout(() => (b.textContent = 'Send link'), 1800); }
   } catch { /* the person closed the share sheet */ }
 };

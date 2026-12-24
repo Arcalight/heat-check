@@ -108,7 +108,7 @@ table { border-spacing: 14px 3px; font-size: 15px; } th { font-weight: 600; } td
   .who { width: 100%; align-self: auto; } .menu { width: 100%; max-width: 420px; }
   #hud { top: calc(62px + var(--t)); } #zone, #pad { top: 120px; }
   .side span { max-width: 84px; } #call { top: calc(172px + var(--t)); } #powers { display: flex; }
-  #btna { bottom: calc(96px + var(--b)); right: 18px; } #btnb { bottom: calc(24px + var(--b)); right: 118px; }
+  #btna { bottom: calc(96px + var(--b)); right: 18px; } #btnb { bottom: calc(18px + var(--b)); right: 92px; }
   #hint { left: 6%; max-width: none; top: calc(114px + var(--t)); bottom: auto; white-space: normal; width: 88%; text-align: center; }
   #invite { flex-direction: column; }
 }
