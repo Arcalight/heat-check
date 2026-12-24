@@ -13,6 +13,7 @@ import { Controls } from './input';
 import { Guest, Host } from './net/room';
 import { cleanProfile, loadProfile, recordResult, saveProfile, type Profile } from './profile';
 import * as audio from './audio';
+import { updateIfOld } from './update';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Screen = 'home' | 'lobby' | 'game' | 'paused' | 'over';
@@ -82,6 +83,9 @@ nick.value = profile.name === 'Player' ? '' : profile.name;
 nick.onchange = () => { profile = cleanProfile({ ...profile, name: nick.value }); nick.value = profile.name === 'Player' ? '' : profile.name; saveProfile(profile); };
 nick.onkeydown = (e) => { if (e.key === 'Enter') nick.blur(); };
 
+const update = () => void updateIfOld(() => screen === 'home' && document.activeElement !== nick);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && screen === 'home') update(); });
+
 function goHome() {
   host?.close(); guest?.close();
   host = guest = null;
@@ -91,6 +95,7 @@ function goHome() {
   view.setMatch(null);
   drawHome();
   show('home');
+  update();
 }
 
 // ---------- Starting a match ----------
@@ -390,5 +395,6 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 
 checkInvite();
 drawHome();
+update();
 if (import.meta.env.DEV) Object.assign(window, { hc: { state: () => cur, view } });
 requestAnimationFrame(loop);
