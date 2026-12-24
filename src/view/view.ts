@@ -226,7 +226,7 @@ export class View {
     const limit = Math.max(0, HOOP_X + 2.4 - span / 2 + (wide ? 2.2 : 0));
     tx = Math.max(-limit, Math.min(limit, tx));
     // Upright, a steeper view turns the spare height into court.
-    let gz = wide ? distance * 0.93 : distance * 0.8 + 1.2, gy = 1.6 + distance * (wide ? 0.42 : 0.6), ly = wide ? 0.4 : 0.6;
+    let gz = wide ? distance * 0.93 : distance * 0.8 + 1.2, gy = 1.6 + distance * (wide ? 0.42 : 0.6), ly = wide ? 0.15 : 0.6;
     if (hero) { tx = mix(dunker.x, hoopX(dunker.team), 0.4); gz *= 0.74; gy *= 0.62; ly = Math.max(2.4, dunker.y + 1); }
     const k = 1 - Math.exp(-(hero ? 5 : 3.4) * dt);
     c.x += (tx - c.x) * k; c.y += (gy - c.y) * k; c.z += (gz - c.z) * k; c.ly += (ly - c.ly) * k; c.lx += (tx - c.lx) * k;
